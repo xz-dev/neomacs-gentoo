@@ -875,7 +875,7 @@ CRATES="
 
 inherit cargo desktop toolchain-funcs xdg
 
-DESCRIPTION="Neomacs (Rust Emacs fork) packaged as app-editors/emacs"
+DESCRIPTION="GPU-powered Emacs fork rewriting Emacs internals in Rust"
 HOMEPAGE="https://github.com/eval-exec/neomacs"
 
 # Pinned snapshot. PV records the emacs-version the built image reports
@@ -886,7 +886,7 @@ SRC_URI="
 	https://github.com/eval-exec/neomacs/archive/${NEOMACS_COMMIT}.tar.gz -> ${P}.gh.tar.gz
 	${CARGO_CRATE_URIS}
 "
-S="${WORKDIR}/neomacs-${NEOMACS_COMMIT}"
+S="${WORKDIR}/${PN}-${NEOMACS_COMMIT}"
 
 LICENSE="GPL-3+ FDL-1.3+ CC-BY-SA-3.0 CC-BY-SA-4.0 CC-BY-4.0 HPND PCRE PSF-2 unicode W3C"
 # Dependent crate licenses
@@ -896,8 +896,7 @@ LICENSE+="
 	Unicode-3.0 Unicode-DFS-2016 ZLIB
 "
 
-# Coexists with GNU Emacs SLOT=31: `:*` consumers accept any slot.
-SLOT="31-neomacs"
+SLOT="0"
 KEYWORDS="~amd64"
 
 # jit/terminal/video map to real cargo features. ssl/gui/tree-sitter are
@@ -931,20 +930,12 @@ DEPEND="
 		media-libs/gst-plugins-base:1.0
 	)
 "
-# eselect-emacs owns /usr/bin/emacs (we must NOT ship it as a real file).
-# emacs-common provides subdirs.el + /etc/emacs/site-start.el so the
-# site-gentoo aggregate exists for our wrapper to load.
-RDEPEND="
-	${DEPEND}
-	app-eselect/eselect-emacs
-	app-emacs/emacs-common
-"
+# The Emacs compatibility package pulls in emacs-common, whose PDEPEND
+# would otherwise install Emacs even for standalone Neomacs users.
+RDEPEND="${DEPEND}"
 BDEPEND="virtual/pkgconfig"
-IDEPEND="app-eselect/eselect-emacs"
 
 DOCS=( README.md )
-
-EMACS_SUFFIX="emacs-${SLOT}"
 
 src_unpack() {
 	cargo_src_unpack
@@ -997,8 +988,7 @@ src_compile() {
 		RUSTFLAGS+=" -C link-arg=${ncurses_link}"
 	done
 
-	# The cargo package is still called "neomacs" even though PN=emacs.
-	cargo_src_compile -p neomacs
+	cargo_src_compile -p "${PN}"
 
 	# xtask patches the pdump fingerprint into the freshly linked binary,
 	# then dumps the matching image. Skipping this leaves a placeholder
@@ -1017,8 +1007,8 @@ src_compile() {
 
 src_install() {
 	local target_dir=$(cargo_target_dir)
-	local libexec_dir="/usr/libexec/emacs/${PV}"
-	local runtime_dir="/usr/share/emacs/${PV}"
+	local libexec_dir="/usr/libexec/${PN}"
+	local runtime_dir="/usr/share/${PN}"
 
 	exeinto "${libexec_dir}"
 	doexe "${target_dir}/neomacs"
@@ -1026,13 +1016,9 @@ src_install() {
 	insinto "${libexec_dir}"
 	doins "${target_dir}/neomacs.pdump"
 
-	# eselect discovers /usr/bin/emacs-[0-9]*. Wrapper bridges Gentoo
-	# site-lisp: -L the site-lisp root AND every subdir (mirrors GNU's
-	# subdirs.el expansion, which survives --no-site-file), then load the
-	# site-gentoo aggregate. Both are skipped when the caller asks for a
-	# clean run so eclass byte-compile (--no-site-file) keeps site dirs on
-	# load-path while -Q/--no-site-lisp stay clean.
-	cat > "${T}/${EMACS_SUFFIX}" <<-EOF || die
+	# Use Gentoo site-lisp when present. Like GNU's subdirs.el, keep the
+	# directories on load-path even when --no-site-file skips site-gentoo.
+	cat > "${T}/${PN}" <<-EOF || die
 		#!/bin/sh
 		export NEOMACS_RUNTIME_ROOT="\${NEOMACS_RUNTIME_ROOT:-${EPREFIX}${runtime_dir}}"
 		_site_lisp="${EPREFIX}/usr/share/emacs/site-lisp"
@@ -1048,12 +1034,12 @@ src_install() {
 				--no-site-file|-nl) _no_site_file=1 ;;
 			esac
 		done
-		if [ \$_no_site_lisp -eq 0 ]; then
+		if [ \$_no_site_lisp -eq 0 ] && [ -d "\$_site_lisp" ]; then
 			# Build argv so the order is: -L <subdirs> -l site-gentoo <user args>.
 			# Prepends run last-to-first: add the site-gentoo load first so it
 			# lands after every -L (load-path must contain site-lisp before the
 			# aggregate is loaded) but before the caller's own -l/-L args.
-			if [ \$_no_site_file -eq 0 ]; then
+			if [ \$_no_site_file -eq 0 ] && [ -f "\$_site_lisp/site-gentoo.el" ]; then
 				set -- -l site-gentoo "\$@"
 			fi
 			for _d in "\$_site_lisp"/*/; do
@@ -1063,25 +1049,13 @@ src_install() {
 		fi
 		exec "${EPREFIX}${libexec_dir}/neomacs" "\$@"
 	EOF
-	newbin "${T}/${EMACS_SUFFIX}" "${EMACS_SUFFIX}"
+	dobin "${T}/${PN}"
 
 	insinto "${runtime_dir}"
 	doins -r etc lisp
 
-	# Upstream ships its own desktop entry + window icon under
-	# crates/neomacs-display-runtime/assets (the old top-level assets/
-	# logo-128.png is gone). Reuse them, retargeted at our wrapper name so
-	# the launcher runs eselect's ${EMACS_SUFFIX} (which the desktop file's
-	# bare `neomacs` Exec would bypass).
-	insopts -m0644
-	sed -e 's|^Exec=neomacs|Exec='"${EMACS_SUFFIX}"'|' \
-		-e 's|^Icon=neomacs|Icon='"${EMACS_SUFFIX}"'|' \
-		crates/neomacs-display-runtime/assets/neomacs.desktop \
-		> "${T}/${EMACS_SUFFIX}.desktop" || die
-	domenu "${T}/${EMACS_SUFFIX}.desktop"
-	newicon -s scalable \
-		crates/neomacs-display-runtime/assets/window-icon.svg \
-		"${EMACS_SUFFIX}.svg"
+	domenu crates/neomacs-display-runtime/assets/neomacs.desktop
+	newicon -s scalable crates/neomacs-display-runtime/assets/window-icon.svg "${PN}.svg"
 
 	einstalldocs
 	dodoc -r docs
@@ -1089,23 +1063,8 @@ src_install() {
 
 pkg_postinst() {
 	xdg_pkg_postinst
-	# Wire /usr/bin/emacs only if unset; never steal an existing choice.
-	eselect --root="${ROOT}" emacs update ifunset
-
-	elog "Neomacs (SLOT ${SLOT}) is an EXPERIMENTAL Emacs replacement, not a"
-	elog "drop-in GNU Emacs substitute."
-	elog "To select it as /usr/bin/emacs:  eselect emacs set ${EMACS_SUFFIX}"
-	elog "To revert to GNU Emacs:           eselect emacs set emacs-31"
-	elog ""
-	elog "Known gaps: imagemagick image loading is unimplemented upstream, so"
-	elog "consumers needing app-editors/emacs[imagemagick] will not resolve;"
-	elog "emacsclient/etags/ctags/ebrowse are not provided."
+	elog "Neomacs is experimental and not a drop-in GNU Emacs substitute."
 	if use video; then
 		elog "Install GStreamer plugin packages as needed for media formats."
 	fi
-}
-
-pkg_postrm() {
-	xdg_pkg_postrm
-	eselect --root="${ROOT}" emacs update ifunset
 }

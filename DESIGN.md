@@ -1,6 +1,22 @@
-# 决策：以同名 `app-editors/emacs` ebuild 让 Neomacs 满足 Emacs 依赖
+# 决策：独立打包 Neomacs，用 `app-editors/emacs` 满足 Emacs 依赖
 
-状态：**已裁决，待首个里程碑验收。** 尚未提交可安装 ebuild。
+## 当前打包方式（自 `emacs-31.1_p20260920-r1` 起）
+
+- `app-editors/neomacs:0` 负责源码、离线 Cargo 依赖、编译、pdump、运行时、
+  桌面文件及 `/usr/bin/neomacs`。它不依赖 `app-emacs/emacs-common`：后者的
+  `PDEPEND=">=app-editors/emacs-26.1:*"` 会让单装 Neomacs 也拉入 Emacs。
+  wrapper 在 site-lisp 目录存在时才加 `-L`，在 `site-gentoo.el` 存在且用户
+  未禁用时才加 `-l site-gentoo`。
+- `app-editors/emacs:31-neomacs` 依赖 `~app-editors/neomacs-${PV}`、
+  `emacs-common` 和 `eselect-emacs`。`~` 锁定同一快照，允许两个包独立升修订号。
+  `jit`、`terminal`、`video` 用 `=` 同步，两包均要求 `gui ssl tree-sitter`。
+- 兼容包只安装 `/usr/bin/emacs-31-neomacs -> neomacs`。eselect 按 `-f` 检查
+  目标，跟随符号链接。安装和卸载时执行 `update ifunset`，保留有效选择。
+- 升级时先装主包到 `/usr/libexec/neomacs`、`/usr/share/neomacs`，桌面文件和
+  图标改用 `neomacs.desktop` 和 `neomacs.svg`，避免与旧包文件冲突。再由同槽
+  `emacs` 的 `-r1` 把旧 wrapper 换成链接，Portage 清理旧包的其余文件。
+
+以下为原单包方案的决策和实验记录。历史路径、发布流程和验收结果仅适用于对应快照。
 
 目标：让 overlay `neomacs-gentoo` 提供一个由 Neomacs 源码构建的
 `app-editors/emacs` ebuild，使 `>=app-editors/emacs-${NEED_EMACS}:*` 依赖可解析，

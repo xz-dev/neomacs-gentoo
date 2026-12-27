@@ -7,11 +7,15 @@ file is only the *how*.
 
 ## The one invariant
 
+`app-editors/neomacs:0` owns the build, runtime, desktop files and launcher.
+`app-editors/emacs:31-neomacs` depends on the matching snapshot and installs
+only the versioned symlink to `neomacs`. Keep `emacs-common` and
+`eselect-emacs` on the compatibility package. `emacs-common` pulls in Emacs
+via `PDEPEND`.
+
 `/usr/bin/emacs` must run Neomacs when the user selects it, AND Portage must
-resolve `>=app-editors/emacs-${NEED_EMACS}:*` to this package. Two separate
-mechanisms; a change that satisfies the atom but breaks the runtime binary (or
-vice versa) is a regression. Never ship `/usr/bin/emacs` as a real file —
-eselect owns it.
+resolve `>=app-editors/emacs-${NEED_EMACS}:*` to the compatibility package.
+Test both mechanisms. Never ship `/usr/bin/emacs` — eselect owns it.
 
 ## Don't regress
 
@@ -19,8 +23,8 @@ eselect owns it.
   pdump fingerprint into the binary then dumps the matching image. Replacing it
   with plain `cargo build` reproduces the `pdump fingerprint mismatch` startup
   crash (exit 101).
-- `src_prepare` must keep the cosmic-text `git`→`path` rewrite — the only git
-  dep; offline builds can't fetch it otherwise.
+- Keep the `cosmic-text` and `freetype-sys` git-to-path rewrites in
+  `src_prepare`. Let `cargo.eclass` handle `winit`.
 - Wrapper `set --` is prepend-only. argv must end as `-L<subdirs> -l
   site-gentoo <user-args>`: `-l` after every `-L`, before caller args.
 - Declare only real IUSE. `ssl/gui/tree-sitter` are unconditionally built →
@@ -29,34 +33,40 @@ eselect owns it.
 
 ## Bump version (new Neomacs snapshot)
 
-1. Set `NEOMACS_COMMIT` to the new commit; rename ebuild to
-   `emacs-<emacs-version>_p<YYYYMMDD>.ebuild` where `<emacs-version>` is what
-   the built image actually reports (`neomacs -batch -q --eval '(princ
-   emacs-version)'`), not a tag.
-2. Regenerate the crates tarball: `cd neomacs-bin && pycargoebuild -w
-   --crate-tarball-path <out>`. If `Cargo.lock` gains/loses git deps, update
-   `GIT_CRATES` and the `src_prepare` sed to match.
-3. Place 3 distfiles in `${DISTDIR}`: `${P}.gh.tar.gz`,
-   `${P}-crates.tar.xz`, `cosmic-text-<commit>.gh.tar.gz`. Run `ebuild
-   <name>.ebuild manifest`.
-4. Upload the crates tarball to the GitHub Release named `${P}` and set
-   `SRC_URI` accordingly.
+1. Set `NEOMACS_COMMIT` in `app-editors/neomacs`. Give **both** ebuilds the
+   same PV, `<emacs-version>_p<YYYYMMDD>`. Use the built image's version
+   (`neomacs -batch -q --eval '(princ emacs-version)'`), not a tag. Keep
+   the compatibility package's USE dependencies in sync with the main package.
+2. Run `pycargoebuild crates/neomacs` in the upstream checkout. Update
+   `CRATES`, `GIT_CRATES` and the path rewrites in the main ebuild.
+3. Run `ebuild app-editors/neomacs/neomacs-<PV>.ebuild manifest`. The
+   compatibility package has no distfiles.
 
 ## Verify before committing
 
-- **Sync first**: `/var/db/repos/neomacs-gentoo` is a *separate git clone*
-  (repos.conf `sync-type = git`), not this working tree. `ebuild`/`emerge`
-  read that copy, so run `emerge --sync neomacs-gentoo` (or push and let it
-  pull) after every local edit — otherwise you'll test a stale ebuild and
-  chase ghosts (e.g. an already-fixed `src_install` still dying).
-- `pkgcheck scan --repo .` → clean.
-- `ebuild <name>.ebuild clean unpack` → 3 distfiles unpack, cosmic-text
-  checkout lands in `work/`.
-- `ebuild <name>.ebuild compile` → cargo build + xtask byte-compile finish
+- **Check the checkout first**: `/var/db/repos/neomacs-gentoo` is a separate
+  git clone. For local changes, point `PORTAGE_REPOSITORIES` at the working
+  tree and verify `portageq get_repo_path / neomacs-gentoo` before testing.
+  For published changes, run `emerge --sync neomacs-gentoo` first.
+- `pkgcheck scan --repo "$PWD"` → clean.
+- Run `emerge -pvt` for each package. The standalone install must not pull in
+  Emacs. The compatibility install must pull in the matching Neomacs snapshot.
+- `ebuild <neomacs-ebuild> clean unpack` → check the snapshot, crates and
+  git checkouts in `work/`.
+- `ebuild <neomacs-ebuild> compile` → cargo build + xtask byte-compile finish
   (slow; run detached, it's the full Emacs lisp tree).
-- Install to a scratch prefix and run the wrapper four ways: bare (site-gentoo
-  loads, `ebuild-mode` activates), `--no-site-file` (site dirs still on
-  load-path, byte-compile works), `--no-site-lisp` (clean), version probe
+- In an isolated root without site-lisp, check the standalone install:
+
+  ```sh
+  test ! -L /usr/bin/emacs-31-neomacs &&
+    test "$(neomacs -batch -q --eval '(princ emacs-version)')" = 31.1
+  ```
+
+- Install the compatibility package in the same root. Check that
+  `test /usr/bin/emacs-31-neomacs -ef /usr/bin/neomacs` succeeds.
+  Run `emacs-31-neomacs` four ways: bare (site-gentoo loads, `ebuild-mode`
+  activates), `--no-site-file` (site dirs still on load-path, byte-compile
+  works), `--no-site-lisp` (clean), version probe
   (`--no-site-file -batch -q --eval '(princ emacs-version)'`).
 
 ## Done when
