@@ -72,7 +72,7 @@ eselect changes version comparisons.
    to `emacs-31.1-r1`. For a new Emacs version, start without `-rN`.
 5. Match both release ebuilds to upstream's Linux Docker platforms:
    `~amd64 ~arm64`. Leave both live ebuilds unkeyworded. Use exact `**`
-   opt-ins only. Update the channel examples in `README.md` and `DESIGN.md`.
+   opt-ins only. Update the channel examples in `DESIGN.md`.
 
 ## Change the Neomacs series
 
@@ -106,8 +106,8 @@ eselect changes version comparisons.
 - Run `pkgcheck scan --repo "$PWD"`. Check dependency resolution on amd64
   and arm64. Report profile checks separately from native builds.
 - Run `emerge -pvt` with only Gentoo and this overlay. Test standalone
-  installs without an installed compatibility package. Test both keyword
-  sets in `README.md`. Mask `app-editors/emacs::gentoo` in the test root
+  installs without an installed compatibility package. Test release and live
+  keywords separately. Mask `app-editors/emacs::gentoo` in the test root
   and include `app-emacs/ebuild-mode`. Each pair must satisfy the versioned
   Emacs dependencies without a second editor. Repeat without the mask:
   Portage may prefer a higher GNU revision in another slot.
