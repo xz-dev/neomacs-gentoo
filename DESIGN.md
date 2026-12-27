@@ -1,20 +1,75 @@
 # 决策：独立打包 Neomacs，用 `app-editors/emacs` 满足 Emacs 依赖
 
-## 当前打包方式（自 `emacs-31.1_p20260920-r1` 起）
+## 正式版与 live
 
-- `app-editors/neomacs:0` 负责源码、离线 Cargo 依赖、编译、pdump、运行时、
+| 渠道 | `app-editors/emacs:0.0-neomacs` | `app-editors/neomacs:0.0` |
+|---|---|---|
+| 正式版（`~amd64`、`~arm64`） | `31.1` | `0.0.23`，固定 [v0.0.23](https://github.com/eval-exec/neomacs/releases/tag/v0.0.23) 对应的提交 |
+| live（显式 `**`） | `31.1.9999` | `9999`，跟踪上游默认分支 |
+
+主包 PV 取官方 Release 标签去掉 `v` 的版本号，不再拼接日期。兼容包 PV 取构建
+产物实际报告的 `emacs-version`。live 用 `31.1.9999`，高于 `31.1`，但不满足
+`>=app-editors/emacs-31.2:*`。裸 `emacs-9999` 甚至会误满足 `>=app-editors/emacs-32:*`。
+
+`emacs-common` 要求 Emacs ≥26.1，`ebuild-mode-1.91` 的构建和运行依赖要求 ≥27.2。
+依赖中的 `:*` 允许任意槽，不取消版本下限。`eselect` 只决定运行哪个程序。
+
+在没有预装 Emacs 的 amd64 环境中，用 `emerge -pvt app-editors/emacs:0.0-neomacs::neomacs-gentoo`
+对照测试。两份兼容包只有文件名中的版本不同：
+
+| 主树中可选的最高 GNU Emacs | 兼容包 `31.1` | 兼容包改为 `0.0.23` |
+|---|---|---|
+| `31.1-r6` | 另选 GNU `31.1-r6` | 另选 GNU `31.1-r6` |
+| `30.2-r10` | 只选 Neomacs | 另选 GNU `30.2-r10` |
+| 全部屏蔽 | 只选 Neomacs | 无法满足 `emacs-common` 的依赖 |
+
+`31.1` 能满足依赖，但 Portage 对 `:*` 仍可优先选其他槽中更高的修订版。
+屏蔽主树的 GNU Emacs 后，正式版和 live 均可与 `ebuild-mode-1.91` 一起解析。
+
+两个槽名都取自 Neomacs 的主、次版本。`0.0.x` 正式版与当前 live 共用一对槽，
+升级和切换渠道时只替换一份运行时。将来切换到 `0.1` 系列时须同步迁移两个槽；
+当前 `/usr/bin/neomacs` 和运行时路径不支持跨系列并装。已装兼容包时以它为升级入口。
+
+本仓库只手工维护 `neomacs-9999.ebuild` 一份主包配方。`scripts/generate-release.sh`
+复制模板，固定发行标签指向的提交，填写正式版关键词，再由 `pycargoebuild` 根据
+该提交的 `Cargo.lock` 生成 `CRATES`、`GIT_CRATES` 和依赖许可证。生成器只用于发版，
+构建时不需要它。两个渠道共用配置、编译、安装和启动器逻辑。
+
+`gentoo-zh` 从这里单向原样复制主包的正式版和 live ebuild，自行维护 Manifest、
+包元数据、槽迁移和 nvchecker。只跟踪上游正式发布，不自动改名升级。两份主包都
+只继承 Gentoo 主树 eclass。Emacs 兼容包及 `neomacs-compat.eclass` 只在本仓库维护。
+
+## 包的职责
+
+- `app-editors/neomacs:0.0` 负责源码、离线 Cargo 依赖、编译、pdump、运行时、
   桌面文件及 `/usr/bin/neomacs`。它不依赖 `app-emacs/emacs-common`：后者的
   `PDEPEND=">=app-editors/emacs-26.1:*"` 会让单装 Neomacs 也拉入 Emacs。
   wrapper 在 site-lisp 目录存在时才加 `-L`，在 `site-gentoo.el` 存在且用户
   未禁用时才加 `-l site-gentoo`。
-- `app-editors/emacs:31-neomacs` 依赖 `~app-editors/neomacs-${PV}`、
-  `emacs-common` 和 `eselect-emacs`。`~` 锁定同一快照，允许两个包独立升修订号。
+- 兼容包依赖 `emacs-common` 和 `eselect-emacs`，正式版依赖
+  `~app-editors/neomacs-0.0.23:0.0`，live 依赖 `~app-editors/neomacs-9999:0.0`。
+  `~` 允许两个包独立升修订号。
   `jit`、`terminal`、`video` 用 `=` 同步，两包均要求 `gui ssl tree-sitter`。
-- 兼容包只安装 `/usr/bin/emacs-31-neomacs -> neomacs`。eselect 按 `-f` 检查
-  目标，跟随符号链接。安装和卸载时执行 `update ifunset`，保留有效选择。
-- 升级时先装主包到 `/usr/libexec/neomacs`、`/usr/share/neomacs`，桌面文件和
-  图标改用 `neomacs.desktop` 和 `neomacs.svg`，避免与旧包文件冲突。再由同槽
-  `emacs` 的 `-r1` 把旧 wrapper 换成链接，Portage 清理旧包的其余文件。
+- 兼容包只安装 `/usr/bin/emacs-0.0-neomacs -> neomacs`。`eselect` 用 `-f` 检查
+  目标，会跟随符号链接。迁移旧入口时只为原本选择 Neomacs 的用户切换目标，
+  其他情况用 `update ifunset` 保留已有选择。
+- `profiles/updates/4Q-2026` 迁移本仓库安装的两个包。原 `31.1_p…` 比新的 `0.0.23`
+  和 `31.1` 都高，第一次迁移会显示降级，不能只用 `emerge --update`。
+- Portage 按已装包的来源仓库应用槽迁移。只同步 `neomacs-9999.ebuild` 不会迁移
+  `:0::gentoo-zh`。下游切换到 `:0.0` 时须在自己的 `profiles/updates/` 中加入
+  `slotmove app-editors/neomacs 0 0.0`，并核对已装包和 `world` 中指定的槽。
+
+## 构建差异
+
+- 正式版用 `pycargoebuild` 根据 `Cargo.lock` 生成离线输入。自 v0.0.23 起，
+  `winit` 也进入了 `[patch.crates-io]`。仅有 `cargo.eclass` 的 Git 源重定向时，
+  `cargo metadata --offline` 仍尝试获取 `winit`。将直接补丁改为已解包的本地路径
+  后，锁文件中的包名和版本不变。live 在 `src_unpack` 通过 `git-r3` 和
+  `cargo_live_src_unpack` 获取并缓存依赖，不需要这些路径改写。
+- Linux 的 `xtask` 即使指定 `--skip-build` 也会检查 GStreamer 链接。
+  `USE=-video` 时反向检查，仍执行指纹写入、pdump 生成和字节编译。
+
+## 历史记录：单包方案
 
 以下为原单包方案的决策和实验记录。历史路径、发布流程和验收结果仅适用于对应快照。
 

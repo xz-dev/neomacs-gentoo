@@ -1,0 +1,55 @@
+name: Check Neomacs release
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Compare the latest release with the pinned commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream=https://github.com/eval-exec/neomacs
+          url=$(curl -fsSL --retry 2 -o /dev/null -w '%{url_effective}' "$upstream/releases/latest")
+          tag=${url##*/}
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected release URL: $url"; exit 1; }
+          # For annotated tags the peeled commit sorts after the tag object.
+          sha=$(git ls-remote --exit-code --tags --sort=refname "$upstream.git" \
+            "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)
+          echo "$url ($sha)"
+          version=${tag#v}
+          shopt -s nullglob
+          prefix=app-editors/neomacs/neomacs-$version
+          revisions=("$prefix"-r[0-9]*.ebuild)
+          if [[ -f $prefix.ebuild ]]; then revisions+=("$prefix.ebuild"); fi
+          if (( ! ${#revisions[@]} )) || ! grep -Fqx "NEOMACS_COMMIT=\"$sha\"" "${revisions[@]}"; then
+            echo "::error::Review $tag ($sha) and update the Neomacs release ebuild. See AGENTS.md."
+            exit 1
+          fi
+          template=app-editors/neomacs/neomacs-9999.ebuild
+          # Only the pin, Cargo inputs, crate licenses and keywords are generated.
+          recipe() {
+            sed -e '/^NEOMACS_COMMIT=/,/^inherit cargo /{ /^inherit cargo /!d; }' \
+                -e '/^# Dependent crate licenses$/,/^$/d' -e '/^KEYWORDS=/d' "$1"
+          }
+          for release in "${revisions[@]}"; do
+            if ! diff -u <(recipe "$template") <(recipe "$release"); then
+              echo "::error::$release differs from the live template. Regenerate it before publishing."
+              exit 1
+            fi
+          done
+          if ! grep -Fq "~app-editors/neomacs-$version:" app-editors/emacs/*.ebuild; then
+            echo "::error::No Emacs compatibility ebuild depends on Neomacs $version."
+            exit 1
+          fi

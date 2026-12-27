@@ -1,0 +1,2 @@
+slotmove app-editors/neomacs 0 0.0
+slotmove app-editors/emacs 31-neomacs 0.0-neomacs

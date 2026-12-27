@@ -5,8 +5,8 @@
 		<remote-id type="github">eval-exec/neomacs</remote-id>
 	</upstream>
 	<longdescription>
-		This compatibility package satisfies Emacs dependencies in slot
-		31-neomacs. It registers <pkg>app-editors/neomacs</pkg> with eselect
+		This compatibility package satisfies Emacs dependencies and registers
+		<pkg>app-editors/neomacs</pkg> with eselect
 		without overriding an existing GNU Emacs selection.
 	</longdescription>
 	<use>

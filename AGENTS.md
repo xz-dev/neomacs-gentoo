@@ -5,17 +5,28 @@ first** — it is the single source of truth for *why* the ebuild is shaped this
 way (dependency model, eselect/site-lisp mechanics, experiment evidence). This
 file is only the *how*.
 
-## The one invariant
+## Package ownership and versioning
 
-`app-editors/neomacs:0` owns the build, runtime, desktop files and launcher.
-`app-editors/emacs:31-neomacs` depends on the matching snapshot and installs
-only the versioned symlink to `neomacs`. Keep `emacs-common` and
-`eselect-emacs` on the compatibility package. `emacs-common` pulls in Emacs
-via `PDEPEND`.
+- `app-editors/neomacs` owns the build, pdump, runtime, desktop files and
+  `/usr/bin/neomacs`. It must install without Emacs or `emacs-common`.
+- `app-editors/emacs` pins one matching runtime. Keep `emacs-common`,
+  `eselect-emacs` and the shared hooks in `eclass/neomacs-compat.eclass`.
+  Install only the relative symlink `/usr/bin/emacs-${SLOT} -> neomacs`.
+  Never ship `/usr/bin/emacs` — eselect owns it.
 
-`/usr/bin/emacs` must run Neomacs when the user selects it, AND Portage must
-resolve `>=app-editors/emacs-${NEED_EMACS}:*` to the compatibility package.
-Test both mechanisms. Never ship `/usr/bin/emacs` — eselect owns it.
+Use the **Neomacs release** for the runtime PV and the **measured Emacs
+version** for the compatibility PV. The two numbers change independently.
+
+| Channel | Runtime PV | Compatibility PV | Runtime dependency example |
+| --- | --- | --- | --- |
+| Release | Tag without `v` | `emacs-version` | `~app-editors/neomacs-0.0.23:0.0` |
+| Live | `9999` | `<emacs-version>.9999` | `~app-editors/neomacs-9999:0.0` |
+
+`31.1` is a measurement, not a permanent prefix. Test the built image for
+**each** channel. Never copy the runtime PV to the compatibility package:
+`emacs-0.0.23` fails `emacs-common`'s `>=app-editors/emacs-26.1:*`, while
+`emacs-9999` falsely satisfies `>=app-editors/emacs-32:*`. Neither SLOT nor
+eselect changes version comparisons.
 
 ## Don't regress
 
@@ -23,24 +34,68 @@ Test both mechanisms. Never ship `/usr/bin/emacs` — eselect owns it.
   pdump fingerprint into the binary then dumps the matching image. Replacing it
   with plain `cargo build` reproduces the `pdump fingerprint mismatch` startup
   crash (exit 101).
-- Keep the `cosmic-text` and `freetype-sys` git-to-path rewrites in
-  `src_prepare`. Let `cargo.eclass` handle `winit`.
+- In release ebuilds, redirect Git entries in `[patch.crates-io]` to their
+  unpacked `GIT_CRATES` paths, including `winit` since v0.0.23. The live
+  ebuild uses `cargo_live_src_unpack` instead.
+- Edit the runtime recipe only in `app-editors/neomacs/neomacs-9999.ebuild`.
+  Both channels must build with Gentoo main-tree eclasses alone. Neither
+  may require local `files/`, an overlay eclass or the release generator.
 - Wrapper `set --` is prepend-only. argv must end as `-L<subdirs> -l
   site-gentoo <user-args>`: `-l` after every `-L`, before caller args.
-- Declare only real IUSE. `ssl/gui/tree-sitter` are unconditionally built →
-  declared + `REQUIRED_USE`. `imagemagick` is unimplemented upstream → never
-  declare it.
+- Require `gui ssl tree-sitter` on both packages. Match `jit`, `terminal`
+  and `video` with `=` USE dependencies on the runtime. Never declare
+  `imagemagick` while upstream lacks support.
 
-## Bump version (new Neomacs snapshot)
+## Bump a release
 
-1. Set `NEOMACS_COMMIT` in `app-editors/neomacs`. Give **both** ebuilds the
-   same PV, `<emacs-version>_p<YYYYMMDD>`. Use the built image's version
-   (`neomacs -batch -q --eval '(princ emacs-version)'`), not a tag. Keep
-   the compatibility package's USE dependencies in sync with the main package.
-2. Run `pycargoebuild crates/neomacs` in the upstream checkout. Update
-   `CRATES`, `GIT_CRATES` and the path rewrites in the main ebuild.
-3. Run `ebuild app-editors/neomacs/neomacs-<PV>.ebuild manifest`. The
-   compatibility package has no distfiles.
+1. `.github/workflows/check-release.yml` checks the official tag, pin, recipe
+   and compatibility dependency daily or on demand. It does not publish.
+   Never append a date to either PV.
+2. From the overlay root, run the following with a writable `DISTDIR`:
+
+   ```sh
+   scripts/generate-release.sh 0.0.23
+   pkgdev manifest app-editors/neomacs
+   ```
+
+   Substitute the new version without `v`. The script copies `9999`, pins the
+   peeled commit and runs `pycargoebuild -C -M -i` on the release workspace.
+   Keep `CRATES=""` and the crate license marker in the template. Review the
+   generated Git paths, licenses, toolchain floor and native dependencies.
+   Regenerate after template changes. Never hand-edit the generated recipe.
+3. Build and install the runtime in isolation. Run the new launcher, not the
+   host's `emacs`: `neomacs --no-site-file -batch -q --eval '(princ emacs-version)'`.
+4. Update the compatibility `RDEPEND` to the new runtime PV and slot. `~`
+   permits runtime revisions. If the measured Emacs version stays the same,
+   bump the compatibility revision when the pin changes. For example, moving
+   from Neomacs `0.0.23` to `0.0.24` with Emacs `31.1` changes `emacs-31.1`
+   to `emacs-31.1-r1`. For a new Emacs version, start without `-rN`.
+5. Match both release ebuilds to upstream's Linux Docker platforms:
+   `~amd64 ~arm64`. Leave both live ebuilds unkeyworded. Use exact `**`
+   opt-ins only. Update the channel examples in `README.md` and `DESIGN.md`.
+
+## Change the Neomacs series
+
+- Use Neomacs `major.minor` for the runtime slot and `<series>-neomacs`
+  for the compatibility slot. Derive the release slot with `ver_cut 1-2`.
+  Set the live series explicitly. Both channels share the same slots and
+  eselect target, e.g. `:0.0`, `:0.0-neomacs` and `emacs-0.0-neomacs`.
+- For a series change such as `0.0` to `0.1`, update both channels' slots,
+  runtime pins and eselect migration hook together. Add both `slotmove`
+  entries under `profiles/updates/`. Shared runtime paths rule out parallel
+  installs. `gentoo-zh` must supply its own runtime `slotmove` for its users.
+
+## Sync to gentoo-zh
+
+- Copy the tested release and `9999` runtime ebuilds **verbatim** from here.
+  Verify both with `cmp`. Fix differences here and regenerate, never patch
+  the downstream copies. Do not copy `app-editors/emacs` or its eclass.
+- Run `pkgdev manifest` downstream. Preserve downstream maintainers and
+  document local USE flags such as `tree-sitter` in its `metadata.xml`.
+  Check the downstream `slotmove` separately.
+- Track `eval-exec/neomacs` releases in `.github/workflows/overlay.toml`
+  with `use_latest_release = true` and `prefix = "v"`. Keep autobump off:
+  a rename alone cannot refresh the commit or Cargo inputs.
 
 ## Verify before committing
 
@@ -48,29 +103,35 @@ Test both mechanisms. Never ship `/usr/bin/emacs` — eselect owns it.
   git clone. For local changes, point `PORTAGE_REPOSITORIES` at the working
   tree and verify `portageq get_repo_path / neomacs-gentoo` before testing.
   For published changes, run `emerge --sync neomacs-gentoo` first.
-- `pkgcheck scan --repo "$PWD"` → clean.
-- Run `emerge -pvt` for each package. The standalone install must not pull in
-  Emacs. The compatibility install must pull in the matching Neomacs snapshot.
+- Run `pkgcheck scan --repo "$PWD"`. Check dependency resolution on amd64
+  and arm64. Report profile checks separately from native builds.
+- Run `emerge -pvt` with only Gentoo and this overlay. Test standalone
+  installs without an installed compatibility package. Test both keyword
+  sets in `README.md`. Mask `app-editors/emacs::gentoo` in the test root
+  and include `app-emacs/ebuild-mode`. Each pair must satisfy the versioned
+  Emacs dependencies without a second editor. Repeat without the mask:
+  Portage may prefer a higher GNU revision in another slot.
+- Upgrade and switch channels through the compatibility atom when installed.
+  Test release → live → release. For slot changes, start from a copy of the
+  old installation. Verify both installed slots and the `world` entry.
+  Check the automatic selection **before** calling `eselect emacs set`:
+  migrate a selected Neomacs target and preserve a valid GNU selection.
 - `ebuild <neomacs-ebuild> clean unpack` → check the snapshot, crates and
   git checkouts in `work/`.
 - `ebuild <neomacs-ebuild> compile` → cargo build + xtask byte-compile finish
   (slow; run detached, it's the full Emacs lisp tree).
-- In an isolated root without site-lisp, check the standalone install:
-
-  ```sh
-  test ! -L /usr/bin/emacs-31-neomacs &&
-    test "$(neomacs -batch -q --eval '(princ emacs-version)')" = 31.1
-  ```
-
-- Install the compatibility package in the same root. Check that
-  `test /usr/bin/emacs-31-neomacs -ef /usr/bin/neomacs` succeeds.
-  Run `emacs-31-neomacs` four ways: bare (site-gentoo loads, `ebuild-mode`
-  activates), `--no-site-file` (site dirs still on load-path, byte-compile
-  works), `--no-site-lisp` (clean), version probe
-  (`--no-site-file -batch -q --eval '(princ emacs-version)'`).
+- In the isolated root, verify that standalone Neomacs runs without site-lisp
+  and installs no `emacs-<series>-neomacs` link. After installing the pair,
+  check that the link resolves to `/usr/bin/neomacs`.
+- Run `eselect emacs set emacs-<series>-neomacs` inside the test root.
+  Test `/usr/bin/emacs` four ways: normal startup loads `site-gentoo` and
+  activates `ebuild-mode`, `--no-site-file` keeps site directories and permits
+  byte-compilation, `--no-site-lisp` excludes them, and the version probe
+  matches the standalone result for that channel.
 
 ## Done when
 
-A new snapshot is *done* when `emerge` of the new PV succeeds end-to-end and
-`eselect emacs set emacs-<slot>-neomacs` + the four wrapper checks pass on the
-installed files — not when the ebuild merely parses.
+Run a real `emerge` of the new package pair with dependency resolution enabled.
+Verify the installed versions, binary and pdump against the new VDB entries.
+The four checks must pass on those installed files. A preview, a symlink-only
+merge or a build under a previous PV does not qualify.

@@ -1,0 +1,61 @@
+# Copyright 2026 Gentoo Authors
+# Distributed under the terms of the GNU General Public License v2
+
+# @ECLASS: neomacs-compat.eclass
+# @MAINTAINER:
+# https://github.com/xz-dev/neomacs-gentoo/issues
+# @SUPPORTED_EAPIS: 8
+# @BLURB: Register a release or live Neomacs launcher with eselect emacs
+
+case ${EAPI} in
+	8) ;;
+	*) die "Unsupported EAPI ${EAPI}" ;;
+esac
+
+IUSE="+gui +jit +ssl +terminal +tree-sitter +video"
+REQUIRED_USE="gui ssl tree-sitter"
+RDEPEND="
+	app-emacs/emacs-common
+	app-eselect/eselect-emacs
+"
+IDEPEND="app-eselect/eselect-emacs"
+
+# @FUNCTION: neomacs-compat_src_install
+# @DESCRIPTION:
+# Register a versioned target. Only eselect owns /usr/bin/emacs.
+neomacs-compat_src_install() {
+	dosym neomacs "/usr/bin/emacs-${SLOT}"
+}
+
+# @FUNCTION: neomacs-compat_pkg_preinst
+# @DESCRIPTION:
+# Remember the old choice before the outgoing package removes its target.
+neomacs-compat_pkg_preinst() {
+	local target
+	target=$(readlink "${EROOT}/usr/bin/emacs") || target=
+	_NEOMACS_PREVIOUS_TARGET=${target##*/}
+}
+
+# @FUNCTION: neomacs-compat_pkg_postinst
+# @DESCRIPTION:
+# Migrate the old Neomacs selection without overriding a GNU Emacs choice.
+neomacs-compat_pkg_postinst() {
+	if [[ ${_NEOMACS_PREVIOUS_TARGET} == emacs-31-neomacs ]]; then
+		eselect --root="${ROOT}" emacs set "emacs-${SLOT}"
+	else
+		eselect --root="${ROOT}" emacs update ifunset
+	fi
+	elog "To select Neomacs:      eselect emacs set emacs-${SLOT}"
+	elog "To revert to GNU Emacs: eselect emacs set emacs-31"
+	elog "Neomacs lacks imagemagick support and does not provide"
+	elog "emacsclient, etags, ctags or ebrowse."
+}
+
+# @FUNCTION: neomacs-compat_pkg_postrm
+# @DESCRIPTION:
+# Replace a dangling selection when the compatibility package is removed.
+neomacs-compat_pkg_postrm() {
+	eselect --root="${ROOT}" emacs update ifunset
+}
+
+EXPORT_FUNCTIONS src_install pkg_preinst pkg_postinst pkg_postrm
