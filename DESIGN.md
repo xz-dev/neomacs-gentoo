@@ -33,10 +33,11 @@
 将来切换到 `0.1` 系列时须同步迁移两个槽；
 当前 `/usr/bin/neomacs` 和运行时路径不支持跨系列并装。已装兼容包时以它为升级入口。
 
-本仓库只手工维护 `neomacs-9999.ebuild` 一份主包配方。`scripts/generate-release.sh`
-复制模板，固定发行标签指向的提交，填写正式版关键词，再由 `pycargoebuild` 根据
-该提交的 `Cargo.lock` 生成 `GIT_CRATES` 和依赖许可证。生成器只用于发版，
-构建时不需要它。两个渠道共用配置、编译、安装和启动器逻辑。
+本仓库只手工维护 `neomacs-9999.ebuild`。正式版是它的逐字节副本，CI 用 `cmp` 检查。
+正式版按 `v${PV}` 获取源码，由 Manifest 校验。只有正式版在继承 `cargo` 前声明
+`GIT_CRATES` 和测试关键词。live 从实际检出的锁文件解析依赖。
+升级时，`scripts/generate-release.sh` 核对标签归档的提交，用 `pycargoebuild` 根据
+`Cargo.lock` 刷新模板中的 Git 依赖和许可证，再原样复制。构建时不需要生成器。
 
 `gentoo-zh` 从这里单向原样复制主包的正式版和 live ebuild，自行维护 Manifest、
 包元数据、槽迁移和 nvchecker。只跟踪上游正式发布，不自动改名升级。两份主包都

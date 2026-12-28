@@ -5,25 +5,46 @@ EAPI=8
 
 RUST_MIN_VER="1.96.0"
 
-# Release generation pins the commit and adds GIT_CRATES before inherit.
-NEOMACS_COMMIT=""
 CRATES=""
+
+if [[ ${PV} == 9999 ]]; then
+	inherit git-r3
+	EGIT_REPO_URI="https://github.com/eval-exec/neomacs.git"
+else
+	KEYWORDS="~amd64 ~arm64"
+	declare -A GIT_CRATES=(
+		[arboard]='https://github.com/neomacs-deps/arboard;488ee7bb9d546f1e4d20eff8b3509115a742acaa;arboard-%commit%'
+		[cosmic-text]='https://github.com/neomacs-deps/cosmic-text;4d03b839bfbaf87c1a8426059b17208826c88b7f;cosmic-text-%commit%'
+		[dpi]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/dpi'
+		[freetype-sys]='https://github.com/neomacs-deps/freetype-sys;a4eb0a7cf08d9b503bda7d7261c97f8973d34bf1;freetype-sys-%commit%'
+		[sctk-adwaita]='https://github.com/neomacs-deps/sctk-adwaita;2cf76b09b5c2044305baa493d9929fe8d5a8856c;sctk-adwaita-%commit%'
+		[wgpu-hal]='https://github.com/neomacs-deps/wgpu;c77c2cc6480cb8f2b7f83174ad7404a3e5ba6073;wgpu-%commit%/wgpu-hal'
+		[winit-android]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-android'
+		[winit-appkit]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-appkit'
+		[winit-common]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-common'
+		[winit-core]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-core'
+		[winit-orbital]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-orbital'
+		[winit-uikit]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-uikit'
+		[winit-wayland]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-wayland'
+		[winit-web]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-web'
+		[winit-win32]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-win32'
+		[winit-x11]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit-x11'
+		[winit]='https://github.com/neomacs-deps/winit;a0985aeda26d95824a25a4d41e75affd88cf253d;winit-%commit%/winit'
+		[zune-core]='https://github.com/neomacs-deps/zune-image;39dd805e32d74b2092405b5da0bec86747f04e34;zune-image-%commit%/crates/zune-core'
+		[zune-jpeg]='https://github.com/neomacs-deps/zune-image;39dd805e32d74b2092405b5da0bec86747f04e34;zune-image-%commit%/crates/zune-jpeg'
+	)
+fi
 
 inherit cargo desktop toolchain-funcs xdg-utils
 
 DESCRIPTION="GPU-powered Emacs fork rewriting Emacs internals in Rust"
 HOMEPAGE="https://github.com/eval-exec/neomacs"
-if [[ ${PV} == 9999 ]]; then
-	inherit git-r3
-	EGIT_REPO_URI="https://github.com/eval-exec/neomacs.git"
-else
-	[[ -n ${NEOMACS_COMMIT} ]] || die "Missing release commit"
+if [[ ${PV} != 9999 ]]; then
 	SRC_URI="
-		https://github.com/eval-exec/neomacs/archive/${NEOMACS_COMMIT}.tar.gz -> ${P}.gh.tar.gz
+		https://github.com/eval-exec/neomacs/archive/refs/tags/v${PV}.tar.gz -> ${P}-tag.gh.tar.gz
 		https://github.com/gentoo-zh/gentoo-deps/releases/download/${P}/${P}-crates.tar.xz
 		${CARGO_CRATE_URIS}
 	"
-	S="${WORKDIR}/${PN}-${NEOMACS_COMMIT}"
 fi
 
 LICENSE="GPL-3+ FDL-1.3+ CC-BY-SA-3.0 CC-BY-SA-4.0 CC-BY-4.0 HPND PCRE PSF-2 unicode W3C"
@@ -36,7 +57,6 @@ LICENSE+="
 
 # Keep the series literal for readers that parse ebuilds without running Bash.
 SLOT="0.0"
-KEYWORDS=""
 IUSE="gui +jit opengl +ssl +terminal +tree-sitter +video vulkan wayland X"
 REQUIRED_USE="
 	ssl tree-sitter

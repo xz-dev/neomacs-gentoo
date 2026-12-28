@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Compare the latest release with the pinned commit
+      - name: Check the latest tag, source digest and identical recipes
         shell: bash
         run: |
           set -euo pipefail
@@ -33,7 +33,7 @@ jobs:
           prefix=app-editors/neomacs/neomacs-$version
           revisions=("$prefix"-r[0-9]*.ebuild)
           if [[ -f $prefix.ebuild ]]; then revisions+=("$prefix.ebuild"); fi
-          if (( ! ${#revisions[@]} )) || ! grep -Fqx "NEOMACS_COMMIT=\"$sha\"" "${revisions[@]}"; then
+          if (( ! ${#revisions[@]} )); then
             echo "::error::Review $tag ($sha) and update the Neomacs release ebuild. See AGENTS.md."
             exit 1
           fi
@@ -43,16 +43,13 @@ jobs:
             echo "::error::The live template must declare SLOT=$series for $tag. See AGENTS.md."
             exit 1
           fi
-          # Only the pin, Cargo inputs, crate licenses and keywords are generated.
-          recipe() {
-            sed -e '/^NEOMACS_COMMIT=/,/^inherit cargo /{ /^inherit cargo /!d; }' \
-                -e '/^# Dependent crate licenses$/,/^$/d' -e '/^KEYWORDS=/d' "$1"
-          }
+          archive=neomacs-$version-tag.gh.tar.gz
+          curl -fsSL --retry 2 "$upstream/archive/refs/tags/$tag.tar.gz" -o "$archive"
+          test "$(git get-tar-commit-id < <(gzip -dc "$archive"))" = "$sha"
+          digest=$(awk -v file="$archive" '$2 == file && $(NF-1) == "SHA512" { print $NF }' app-editors/neomacs/Manifest)
+          echo "$digest  $archive" | sha512sum --check
           for release in "${revisions[@]}"; do
-            if ! diff -u <(recipe "$template") <(recipe "$release"); then
-              echo "::error::$release differs from the live template. Regenerate it before publishing."
-              exit 1
-            fi
+            cmp "$template" "$release"
           done
           for pv in "$version" 9999; do
             if ! grep -Fq "~app-editors/neomacs-$pv:${series}[gui=,jit=,ssl,terminal=,tree-sitter,video=]" app-editors/emacs/*.ebuild; then

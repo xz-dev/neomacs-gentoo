@@ -55,8 +55,8 @@ eselect changes version comparisons.
 
 ## Bump a release
 
-1. `.github/workflows/check-release.yml` checks the official tag, pin, recipe
-   and compatibility dependency daily or on demand. It does not publish.
+1. `.github/workflows/check-release.yml` checks the official tag, source digest,
+   byte equality and compatibility dependency daily or on demand. It does not publish.
    Never append a date to either PV.
 2. From the overlay root, run the following with a writable `DISTDIR`:
 
@@ -67,15 +67,17 @@ eselect changes version comparisons.
 
    Use the version without `v`. For a packaging fix, pass the new `-rN`
    suffix too. It changes the output filename, not the tag or distfile.
-   The script copies `9999`, pins the peeled commit and runs
-   `pycargoebuild -u -M -i` on the release workspace. Both overlays use the
+   The script verifies the tag archive against the peeled commit, refreshes
+   Git dependencies and licenses in `9999` with `pycargoebuild -u -M -i`,
+   then copies it verbatim. Both overlays use the
    same `neomacs-${PV}-crates.tar.xz` from `gentoo-zh/gentoo-deps`. Verify the
    asset before running `pkgdev manifest`. If missing, run `generator.yml`
    with `LANG=rust`, `REPO=eval-exec/neomacs`, `TAG=v${PV}`, `P=neomacs-${PV}`
    and `WORKDIR=crates/neomacs`. Never overwrite a published archive.
    Keep `CRATES=""` and the crate license marker in the template. Review the
    generated Git paths, licenses, toolchain floor and native dependencies.
-   Regenerate after template changes. Never hand-edit the generated recipe.
+   For recipe-only edits with unchanged inputs, copy `9999` over the current
+   release and verify with `cmp`. Never hand-edit the release copy.
 3. Build and install the runtime in isolation. Run the new launcher, not the
    host's `emacs`: `neomacs --no-site-file -batch -q --eval '(princ emacs-version)'`.
 4. Update the compatibility `RDEPEND` to the new runtime PV and slot. `~`
@@ -112,7 +114,7 @@ eselect changes version comparisons.
 - Track `eval-exec/neomacs` releases in `.github/workflows/overlay.toml`
   with `use_latest_release = true`, `prefix = "v"` and
   `deps = { lang = "rust", workdir = "crates/neomacs" }`. Keep autobump off:
-  a rename alone cannot refresh the commit or Cargo inputs.
+  a rename alone cannot refresh Git dependencies or licenses.
 
 ## Verify before committing
 

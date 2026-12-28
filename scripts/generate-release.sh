@@ -1,5 +1,5 @@
 #!/bin/bash
-# Generate the release ebuild without changing the standalone live template.
+# Refresh the release inputs in the shared recipe, then copy it verbatim.
 set -euo pipefail
 
 [[ $# == 1 && $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-r[1-9][0-9]*)?$ ]] || {
@@ -22,19 +22,25 @@ commit=$(git ls-remote --exit-code --tags --sort=refname "${upstream}.git" \
 distdir=${DISTDIR:-$(portageq envvar DISTDIR)}
 work=$(mktemp -d /var/tmp/neomacs-release.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
-archive="${distdir}/neomacs-${version}.gh.tar.gz"
+archive="${distdir}/neomacs-${version}-tag.gh.tar.gz"
 if [[ ! -f $archive ]]; then
-	curl -fL --retry 2 "${upstream}/archive/${commit}.tar.gz" -o "$work/source.tar.gz"
+	curl -fL --retry 2 "${upstream}/archive/${tag}.tar.gz" -o "$work/source.tar.gz"
 	mv -n "$work/source.tar.gz" "$archive"
 fi
 # An existing distfile for a different commit must not supply the lockfile.
-src=neomacs-${commit}
+[[ $(git get-tar-commit-id < <(gzip -dc "$archive")) == "$commit" ]] || {
+	echo "Archive does not match $tag ($commit)" >&2
+	exit 1
+}
+src=neomacs-${version}
 tar -xzf "$archive" -C "$work" "$src/"{Cargo.toml,Cargo.lock,crates/neomacs/Cargo.toml}
 
 out=neomacs-$1.ebuild
-cp "$template" "$work/$out"
-sed -i -e "s/^NEOMACS_COMMIT=\"\"$/NEOMACS_COMMIT=\"$commit\"/" \
-	-e 's/^KEYWORDS=""$/KEYWORDS="~amd64 ~arm64"/' "$work/$out"
+# pycargoebuild only recognizes a top-level GIT_CRATES assignment.
+sed '/^\tdeclare -A GIT_CRATES=(/,/^\t)$/s/^\t//' "$template" > "$work/$out"
 pycargoebuild -u -M -d "$distdir" -i "$work/$out" "$work/$src/crates/neomacs"
+sed -i -e '/^CRATES="$/{N;s/\n"$/"/;}' \
+	-e '/^declare -A GIT_CRATES=(/,/^)$/s/^/\t/' "$work/$out"
 bash -n "$work/$out"
-mv "$work/$out" "$pkg/$out"
+cp "$work/$out" "$template"
+cp "$template" "$pkg/$out"

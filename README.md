@@ -91,9 +91,10 @@ Both release packages use testing keywords. Live builds require explicit opt-in.
 
 ## Layout
 
-- `app-editors/neomacs/` — the self-contained live ebuild and generated releases.
-- `scripts/generate-release.sh` — generates a pinned runtime ebuild from the
-  template and upstream `Cargo.lock`. Only maintainers need this script.
+- `app-editors/neomacs/` — byte-identical live and release ebuilds. `PV` selects
+  the Git checkout or the upstream release tag.
+- `scripts/generate-release.sh` — refreshes Git dependencies and licenses from
+  the release lockfile before copying the recipe. Only maintainers need it.
 - `app-editors/emacs/` — version and USE dependencies for both channels.
 - `eclass/neomacs-compat.eclass` — shared symlink and eselect hooks.
 - `DESIGN.md` — why it's built this way (dependency model, eselect/site-lisp
