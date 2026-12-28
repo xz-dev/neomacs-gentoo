@@ -17,7 +17,8 @@ emaint sync -r neomacs-gentoo
 
 ### Standalone installation
 
-Run `neomacs` directly. This does not change `/usr/bin/emacs`.
+Run `neomacs` directly, or use `neomacsclient` to connect to a running
+server. This does not change `/usr/bin/emacs` or `/usr/bin/emacsclient`.
 
 ```sh
 emerge --ask app-editors/neomacs::neomacs-gentoo
@@ -41,6 +42,28 @@ eselect emacs set emacs-0.0-neomacs
 
 To revert, run `eselect emacs set emacs-31` if GNU Emacs 31 is installed.
 
+## Terminal and graphical use
+
+`gui` follows the Gentoo profile. For a terminal-only install, use these
+`package.use` entries. Omit the second line for standalone use.
+
+```text
+app-editors/neomacs::neomacs-gentoo -gui
+app-editors/emacs::neomacs-gentoo -gui
+```
+
+`-gui` makes the launcher use `-nw` and skips the desktop files, graphical
+runtime dependencies and video. `terminal` controls the embedded terminal,
+not `-nw`. Upstream still builds the renderer and links Fontconfig, FreeType
+and GLib. Other packages such as `dbus[X]` can still pull in X11.
+
+With `gui`, select at least one of `X` or `wayland` and one of `opengl`
+(EGL) or `vulkan` on `app-editors/neomacs`. Provide a compatible driver.
+For example, `gui wayland -X vulkan -opengl -video` requests Wayland and
+Vulkan without inline video. Match `gui`, `video`, `terminal` and `jit` on
+the compatibility package. Video defaults on with `gui`. GStreamer and other
+packages can have their own graphics dependencies.
+
 ## Supported platforms
 
 The Linux targets match the [upstream Docker matrix](https://github.com/eval-exec/neomacs/blob/main/.github/workflows/docker-release.yml).
@@ -53,20 +76,18 @@ Both release packages use testing keywords. Live builds require explicit opt-in.
 
 ## What gets installed
 
-- `app-editors/neomacs` installs `/usr/bin/neomacs`, the desktop entry and
-  icon, `/usr/libexec/neomacs/{neomacs,neomacs.pdump}` and
+- `app-editors/neomacs` installs `neomacs`, `neomacsclient`,
+  `/usr/libexec/neomacs/{neomacs,neomacs.pdump}` and
   `/usr/share/neomacs/{etc,info,lisp}`. The launcher sets `NEOMACS_RUNTIME_ROOT`
   and loads Gentoo site-lisp when present.
-- `app-editors/emacs` adds only a versioned symlink to `neomacs`. It depends
-  on `emacs-common` for site-lisp and `eselect-emacs` for `/usr/bin/emacs`.
+- `app-editors/emacs` adds versioned links to both commands. `eselect emacs`
+  switches `emacs` and `emacsclient` together. `emacs-common` supplies site-lisp.
 
 ## Known gaps
 
 - `imagemagick` image loading is unimplemented upstream → consumers needing
   `app-editors/emacs[imagemagick]` will not resolve.
-- `emacsclient` / `etags` / `ctags` / `ebrowse` are not provided; selecting
-  neomacs drops the generic `/usr/bin/emacsclient` symlink until you re-select
-  a GNU slot.
+- Neomacs does not provide `etags`, `ctags` or `ebrowse`.
 
 ## Layout
 

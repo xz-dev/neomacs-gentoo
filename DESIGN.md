@@ -4,7 +4,7 @@
 
 | 渠道 | `app-editors/emacs:0.0-neomacs` | `app-editors/neomacs:0.0` |
 |---|---|---|
-| 正式版（`~amd64`、`~arm64`） | `31.1` | `0.0.23`，固定 [v0.0.23](https://github.com/eval-exec/neomacs/releases/tag/v0.0.23) 对应的提交 |
+| 正式版（`~amd64`、`~arm64`） | `31.1-r1` | `0.0.23-r1`，固定 [v0.0.23](https://github.com/eval-exec/neomacs/releases/tag/v0.0.23) 对应的提交 |
 | live（显式 `**`） | `31.1.9999` | `9999`，跟踪上游默认分支 |
 
 主包 PV 取官方 Release 标签去掉 `v` 的版本号，不再拼接日期。兼容包 PV 取构建
@@ -27,7 +27,10 @@
 屏蔽主树的 GNU Emacs 后，正式版和 live 均可与 `ebuild-mode-1.91` 一起解析。
 
 两个槽名都取自 Neomacs 的主、次版本。`0.0.x` 正式版与当前 live 共用一对槽，
-升级和切换渠道时只替换一份运行时。将来切换到 `0.1` 系列时须同步迁移两个槽；
+升级和切换渠道时只替换一份运行时。模板把系列写成字面量，生成器核对发行版的
+主、次版本。否则缺少元数据时，`eix` 静态解析会把 `$(ver_cut 1-2)` 当作槽名。
+`app-editors/neomacs **` 会放开所有仓库的 live 版本；`eix` 的 `[U]` 不检查兼容包的版本约束。
+将来切换到 `0.1` 系列时须同步迁移两个槽；
 当前 `/usr/bin/neomacs` 和运行时路径不支持跨系列并装。已装兼容包时以它为升级入口。
 
 本仓库只手工维护 `neomacs-9999.ebuild` 一份主包配方。`scripts/generate-release.sh`
@@ -42,22 +45,59 @@
 ## 包的职责
 
 - `app-editors/neomacs:0.0` 负责源码、离线 Cargo 依赖、编译、pdump、运行时、
-  桌面文件及 `/usr/bin/neomacs`。它不依赖 `app-emacs/emacs-common`：后者的
+  桌面文件及 `/usr/bin/{neomacs,neomacsclient}`。它不依赖 `app-emacs/emacs-common`：后者的
   `PDEPEND=">=app-editors/emacs-26.1:*"` 会让单装 Neomacs 也拉入 Emacs。
   wrapper 在 site-lisp 目录存在时才加 `-L`，在 `site-gentoo.el` 存在且用户
   未禁用时才加 `-l site-gentoo`。
 - 兼容包依赖 `emacs-common` 和 `eselect-emacs`，正式版依赖
   `~app-editors/neomacs-0.0.23:0.0`，live 依赖 `~app-editors/neomacs-9999:0.0`。
-  `~` 允许两个包独立升修订号。
-  `jit`、`terminal`、`video` 用 `=` 同步，两包均要求 `gui ssl tree-sitter`。
-- 兼容包只安装 `/usr/bin/emacs-0.0-neomacs -> neomacs`。`eselect` 用 `-f` 检查
-  目标，会跟随符号链接。迁移旧入口时只为原本选择 Neomacs 的用户切换目标，
-  其他情况用 `update ifunset` 保留已有选择。
+  `~` 允许两个包独立升修订号。兼容包 `31.1-r1` 还要求主包至少为 `0.0.23-r1`，
+  因为旧包没有安装客户端。更新到下一个正式版时移除此下限。
+  `gui`、`jit`、`terminal`、`video` 用 `=` 同步，两包均要求 `ssl tree-sitter`。
+  兼容包只在启用 `gui` 时要求 `emacs-common[gui]`，不限制其他 Emacs 的桌面集成。
+- 兼容包只安装两个相对链接：`emacs-${SLOT} -> neomacs` 和
+  `emacsclient-emacs-${SLOT} -> neomacsclient`。Gentoo 的 `eselect emacs` 用完整的
+  编辑器目标名作为客户端后缀。已选 Neomacs 时要重新 `set`，因为 `update ifunset`
+  遇到有效的编辑器链接会直接返回，不会补齐客户端。已有 GNU Emacs 选择保持不变。
 - `profiles/updates/4Q-2026` 迁移本仓库安装的两个包。原 `31.1_p…` 比新的 `0.0.23`
   和 `31.1` 都高，第一次迁移会显示降级，不能只用 `emerge --update`。
 - Portage 按已装包的来源仓库应用槽迁移。只同步 `neomacs-9999.ebuild` 不会迁移
   `:0::gentoo-zh`。下游切换到 `:0.0` 时须在自己的 `profiles/updates/` 中加入
   `slotmove app-editors/neomacs 0 0.0`，并核对已装包和 `world` 中指定的槽。
+
+## 对照上游发行包
+
+- 官方 [归档](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/package-release.sh#L162-L185)、
+  [DEB](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/package-deb.sh#L117-L131)、
+  [RPM](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/package-rpm.sh#L125-L140) 和
+  [macOS](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/package-macos-app.sh#L263-L282)
+  都提供客户端并用 `cp -a` 保留 Lisp 时间戳。Gentoo 用 `dobin` 安装客户端，
+  `insopts -m0644 -p` 让 `doins` 保留时间戳和统一权限。否则复制顺序会让 `.el`
+  看起来比 `.elc` 新，哪怕只差一毫秒，加载器也会警告。
+- Gentoo 的启动器负责 site-lisp，真实程序与 pdump 在 `/usr/libexec/neomacs/` 配对。
+  上游顶层 [leim](https://github.com/eval-exec/neomacs/blob/v0.0.23/leim/README) 是生成输入；
+  运行时需要的是已安装的 `lisp/leim`。不把构建工具和输入字典放进用户的 `PATH`。
+
+## 显示与视频
+
+- `gui` 是全局 USE，不是 profile。与主树 GNU Emacs 一样，默认值交给 profile。
+  amd64 和 arm64 的基础 profile 不启用它，`desktop` 默认启用 `gui X wayland opengl vulkan`。
+  从强制 GUI 的旧版本升级时，非桌面 profile 需要显式选择图形支持。
+- 上游[显示运行时](https://github.com/eval-exec/neomacs/blob/v0.0.23/crates/neomacs-display-runtime/Cargo.toml#L20-L23)
+  无条件编译 `winit` 和 `wgpu`。`-gui` 让启动器加 `-nw`，不装桌面入口和图标，
+  不要求显示库、加载器和 GStreamer。Fontconfig、FreeType 和 GLib 仍是 ELF 链接依赖。
+  Linux 的字体设置使用 GIO，与视频无关。桌面 profile 下 `dbus[X]` 等仍可间接要求 X11。
+  `terminal` 选择内嵌终端 `neo-term`，不决定编辑器能否在 TTY 中运行。
+- 图形库按上游 [Linux 动态加载清单](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/lib/linux-dlopen-runtime.sh)
+  和各后端的调用路径放进 `RDEPEND`。`X` 需要 X11、XCB、Xi、Xfixes 及
+  `libxkbcommon[X]`。Wayland 需要客户端库及 `libxkbcommon`。Xrender 探测可失败。
+  `opengl` 需要 EGL，`vulkan` 需要对应窗口系统的 Vulkan 加载器。驱动由用户配置。
+- 单选时启动器用 `-d` 和 `WGPU_BACKEND` 设置首选后端，保留用户的显式选择。
+  同时启用时由上游自动选择。这些开关不移除 Rust 后端，也不禁止其他包安装相同的库。
+- `+video` 是 GUI 的子选项，类似主树 Emacs 在 X 分支下使用 `+xpm`。
+  需要内嵌视频的依赖应写 `[gui,video]`，不能只看 `[video]`。`-gui` 或 `-video`
+  任一项都会移除视频特性及 GStreamer 依赖。反之，`gst-plugins-base` 自身的 USE
+  可能再引入 Mesa 或 X11。
 
 ## 构建差异
 
@@ -67,7 +107,7 @@
   后，锁文件中的包名和版本不变。live 在 `src_unpack` 通过 `git-r3` 和
   `cargo_live_src_unpack` 获取并缓存依赖，不需要这些路径改写。
 - Linux 的 `xtask` 即使指定 `--skip-build` 也会检查 GStreamer 链接。
-  `USE=-video` 时反向检查，仍执行指纹写入、pdump 生成和字节编译。
+  `-gui` 或 `-video` 时反向检查，仍执行指纹写入、pdump 生成和字节编译。
 
 ## 历史记录：单包方案
 

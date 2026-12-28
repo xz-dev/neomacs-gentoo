@@ -7,12 +7,14 @@ file is only the *how*.
 
 ## Package ownership and versioning
 
-- `app-editors/neomacs` owns the build, pdump, runtime, desktop files and
-  `/usr/bin/neomacs`. It must install without Emacs or `emacs-common`.
+- `app-editors/neomacs` owns the build, pdump, runtime, desktop files,
+  `/usr/bin/neomacs` and `/usr/bin/neomacsclient`. Neither command requires
+  Emacs or `emacs-common`.
 - `app-editors/emacs` pins one matching runtime. Keep `emacs-common`,
   `eselect-emacs` and the shared hooks in `eclass/neomacs-compat.eclass`.
-  Install only the relative symlink `/usr/bin/emacs-${SLOT} -> neomacs`.
-  Never ship `/usr/bin/emacs` — eselect owns it.
+  Install only the relative symlinks `emacs-${SLOT} -> neomacs` and
+  `emacsclient-emacs-${SLOT} -> neomacsclient` in `/usr/bin`. Only eselect
+  may create the unversioned `emacs` and `emacsclient` links.
 
 Use the **Neomacs release** for the runtime PV and the **measured Emacs
 version** for the compatibility PV. The two numbers change independently.
@@ -40,11 +42,16 @@ eselect changes version comparisons.
 - Edit the runtime recipe only in `app-editors/neomacs/neomacs-9999.ebuild`.
   Both channels must build with Gentoo main-tree eclasses alone. Neither
   may require local `files/`, an overlay eclass or the release generator.
+- Keep `insopts -m0644 -p` before installing Lisp. Copy order must not make
+  sources appear newer than the bytecode.
 - Wrapper `set --` is prepend-only. argv must end as `-L<subdirs> -l
   site-gentoo <user-args>`: `-l` after every `-L`, before caller args.
-- Require `gui ssl tree-sitter` on both packages. Match `jit`, `terminal`
+- Require `ssl tree-sitter` on both packages. Match `gui`, `jit`, `terminal`
   and `video` with `=` USE dependencies on the runtime. Never declare
   `imagemagick` while upstream lacks support.
+- Let the profile set `gui`. Gate GStreamer, the Cargo feature, the xtask
+  linkage check and the plugin notice on **both** `gui` and `video`.
+  `-gui` selects `-nw`. It does not remove upstream's Rust renderer.
 
 ## Bump a release
 
@@ -54,12 +61,14 @@ eselect changes version comparisons.
 2. From the overlay root, run the following with a writable `DISTDIR`:
 
    ```sh
-   scripts/generate-release.sh 0.0.23
+   scripts/generate-release.sh 0.0.23-r1
    pkgdev manifest app-editors/neomacs
    ```
 
-   Substitute the new version without `v`. The script copies `9999`, pins the
-   peeled commit and runs `pycargoebuild -C -M -i` on the release workspace.
+   Use the version without `v`. For a packaging fix, pass the new `-rN`
+   suffix too. It changes the output filename, not the tag or distfile.
+   The script copies `9999`, pins the peeled commit and runs
+   `pycargoebuild -C -M -i` on the release workspace.
    Keep `CRATES=""` and the crate license marker in the template. Review the
    generated Git paths, licenses, toolchain floor and native dependencies.
    Regenerate after template changes. Never hand-edit the generated recipe.
@@ -68,8 +77,10 @@ eselect changes version comparisons.
 4. Update the compatibility `RDEPEND` to the new runtime PV and slot. `~`
    permits runtime revisions. If the measured Emacs version stays the same,
    bump the compatibility revision when the pin changes. For example, moving
-   from Neomacs `0.0.23` to `0.0.24` with Emacs `31.1` changes `emacs-31.1`
-   to `emacs-31.1-r1`. For a new Emacs version, start without `-rN`.
+   from Neomacs `0.0.23-r1` to `0.0.24` with Emacs `31.1` changes
+   `emacs-31.1-r1` to `emacs-31.1-r2`. For a new Emacs version, start
+   without `-rN`. Drop the `0.0.23-r1` minimum when repinning to a newer
+   release that ships `neomacsclient`.
 5. Match both release ebuilds to upstream's Linux Docker platforms:
    `~amd64 ~arm64`. Leave both live ebuilds unkeyworded. Use exact `**`
    opt-ins only. Update the channel examples in `DESIGN.md`.
@@ -77,9 +88,10 @@ eselect changes version comparisons.
 ## Change the Neomacs series
 
 - Use Neomacs `major.minor` for the runtime slot and `<series>-neomacs`
-  for the compatibility slot. Derive the release slot with `ver_cut 1-2`.
-  Set the live series explicitly. Both channels share the same slots and
-  eselect target, e.g. `:0.0`, `:0.0-neomacs` and `emacs-0.0-neomacs`.
+  for the compatibility slot. Write the series literally in the live template
+  for `eix` without a metadata cache. The generator checks the release series.
+  Both channels share the same slots and eselect target, e.g. `:0.0`,
+  `:0.0-neomacs` and `emacs-0.0-neomacs`.
 - For a series change such as `0.0` to `0.1`, update both channels' slots,
   runtime pins and eselect migration hook together. Add both `slotmove`
   entries under `profiles/updates/`. Shared runtime paths rule out parallel
@@ -111,6 +123,12 @@ eselect changes version comparisons.
   and include `app-emacs/ebuild-mode`. Each pair must satisfy the versioned
   Emacs dependencies without a second editor. Repeat without the mask:
   Portage may prefer a higher GNU revision in another slot.
+- In isolated Gentoo roots, install with just `-gui` and again with
+  `-gui -video -terminal`. Check TTY, batch and daemon/client without display
+  libraries. Check that no desktop files or GStreamer links remain.
+- With `gui`, test X11, Wayland and both against EGL, Vulkan and both,
+  with and without `video`. Verify the installed dependencies, desktop files,
+  launcher and ELF linkage. Report rendering separately from installation.
 - Upgrade and switch channels through the compatibility atom when installed.
   Test release → live → release. For slot changes, start from a copy of the
   old installation. Verify both installed slots and the `world` entry.
@@ -121,8 +139,11 @@ eselect changes version comparisons.
 - `ebuild <neomacs-ebuild> compile` → cargo build + xtask byte-compile finish
   (slow; run detached, it's the full Emacs lisp tree).
 - In the isolated root, verify that standalone Neomacs runs without site-lisp
-  and installs no `emacs-<series>-neomacs` link. After installing the pair,
-  check that the link resolves to `/usr/bin/neomacs`.
+  and that `neomacsclient --version` works. Neither generic command may
+  change. Upgrade a selected Neomacs pair and verify `emacs` and `emacsclient`
+  resolve to `neomacs` and `neomacsclient` before running eselect manually.
+  Test a named daemon with `emacsclient -s NAME -e '(emacs-version)'`.
+  Check that no installed `.el` is newer than its matching `.elc`.
 - Run `eselect emacs set emacs-<series>-neomacs` inside the test root.
   Test `/usr/bin/emacs` four ways: normal startup loads `site-gentoo` and
   activates `ebuild-mode`, `--no-site-file` keeps site directories and permits
