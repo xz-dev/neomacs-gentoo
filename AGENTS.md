@@ -68,7 +68,11 @@ eselect changes version comparisons.
    Use the version without `v`. For a packaging fix, pass the new `-rN`
    suffix too. It changes the output filename, not the tag or distfile.
    The script copies `9999`, pins the peeled commit and runs
-   `pycargoebuild -C -M -i` on the release workspace.
+   `pycargoebuild -u -M -i` on the release workspace. Both overlays use the
+   same `neomacs-${PV}-crates.tar.xz` from `gentoo-zh/gentoo-deps`. Verify the
+   asset before running `pkgdev manifest`. If missing, run `generator.yml`
+   with `LANG=rust`, `REPO=eval-exec/neomacs`, `TAG=v${PV}`, `P=neomacs-${PV}`
+   and `WORKDIR=crates/neomacs`. Never overwrite a published archive.
    Keep `CRATES=""` and the crate license marker in the template. Review the
    generated Git paths, licenses, toolchain floor and native dependencies.
    Regenerate after template changes. Never hand-edit the generated recipe.
@@ -106,7 +110,8 @@ eselect changes version comparisons.
   document local USE flags such as `tree-sitter` in its `metadata.xml`.
   Check the downstream `slotmove` separately.
 - Track `eval-exec/neomacs` releases in `.github/workflows/overlay.toml`
-  with `use_latest_release = true` and `prefix = "v"`. Keep autobump off:
+  with `use_latest_release = true`, `prefix = "v"` and
+  `deps = { lang = "rust", workdir = "crates/neomacs" }`. Keep autobump off:
   a rename alone cannot refresh the commit or Cargo inputs.
 
 ## Verify before committing

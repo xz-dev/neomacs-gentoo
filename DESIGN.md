@@ -35,7 +35,7 @@
 
 本仓库只手工维护 `neomacs-9999.ebuild` 一份主包配方。`scripts/generate-release.sh`
 复制模板，固定发行标签指向的提交，填写正式版关键词，再由 `pycargoebuild` 根据
-该提交的 `Cargo.lock` 生成 `CRATES`、`GIT_CRATES` 和依赖许可证。生成器只用于发版，
+该提交的 `Cargo.lock` 生成 `GIT_CRATES` 和依赖许可证。生成器只用于发版，
 构建时不需要它。两个渠道共用配置、编译、安装和启动器逻辑。
 
 `gentoo-zh` 从这里单向原样复制主包的正式版和 live ebuild，自行维护 Manifest、
@@ -101,7 +101,11 @@
 
 ## 构建差异
 
-- 正式版用 `pycargoebuild` 根据 `Cargo.lock` 生成离线输入。自 v0.0.23 起，
+- 两个 overlay 的正式版共用 [gentoo-deps](https://github.com/gentoo-zh/gentoo-deps)
+  按 `${P}` 发布的 crates.io 归档。`0.0.23` 的 845 个独立 `.crate` 会触发
+  `cargo.eclass` 的 300 项 QA 警告。归档由 Manifest 校验，不需要启用 gentoo-zh。
+  `9999` 的锁文件随提交变化，不能复用正式版归档；单独复制 live ebuild 即可使用。
+- Git 源仍由 `GIT_CRATES` 分别固定。自 v0.0.23 起，
   `winit` 也进入了 `[patch.crates-io]`。仅有 `cargo.eclass` 的 Git 源重定向时，
   `cargo metadata --offline` 仍尝试获取 `winit`。将直接补丁改为已解包的本地路径
   后，锁文件中的包名和版本不变。live 在 `src_unpack` 通过 `git-r3` 和
