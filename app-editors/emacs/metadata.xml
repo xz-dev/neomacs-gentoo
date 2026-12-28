@@ -10,11 +10,11 @@
 		without overriding an existing GNU Emacs selection.
 	</longdescription>
 	<use>
-		<flag name="gui">Enable the winit/wgpu graphical display engine (always built)</flag>
+		<flag name="gui">Use a Neomacs installation with graphical support</flag>
 		<flag name="jit">Enable just-in-time compilation support</flag>
 		<flag name="ssl">Enable rustls-based TLS support (always built)</flag>
 		<flag name="terminal">Enable the embedded terminal emulator feature</flag>
 		<flag name="tree-sitter">Support the <pkg>dev-libs/tree-sitter</pkg> parsing library (always built)</flag>
-		<flag name="video">Enable GStreamer-backed inline video support</flag>
+		<flag name="video">Enable GStreamer-backed inline video when gui is enabled</flag>
 	</use>
 </pkgmetadata>

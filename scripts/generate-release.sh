@@ -2,11 +2,17 @@
 # Generate the release ebuild without changing the standalone live template.
 set -euo pipefail
 
-[[ $# == 1 && $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-	echo "Usage: $0 <version> (e.g. 0.0.23)" >&2
+[[ $# == 1 && $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-r[1-9][0-9]*)?$ ]] || {
+	echo "Usage: $0 <version>[-rN] (e.g. 0.0.23-r1)" >&2
 	exit 2
 }
-version=$1
+version=${1%-r*}
+pkg=app-editors/neomacs
+template=$pkg/neomacs-9999.ebuild
+grep -Fxq "SLOT=\"${version%.*}\"" "$template" || {
+	echo "Update the Neomacs series slots and migrations before packaging $version" >&2
+	exit 1
+}
 upstream=https://github.com/eval-exec/neomacs
 tag=refs/tags/v${version}
 commit=$(git ls-remote --exit-code --tags --sort=refname "${upstream}.git" \
@@ -25,9 +31,8 @@ fi
 src=neomacs-${commit}
 tar -xzf "$archive" -C "$work" "$src/"{Cargo.toml,Cargo.lock,crates/neomacs/Cargo.toml}
 
-pkg=app-editors/neomacs
-out=neomacs-${version}.ebuild
-cp "$pkg/neomacs-9999.ebuild" "$work/$out"
+out=neomacs-$1.ebuild
+cp "$template" "$work/$out"
 sed -i -e "s/^NEOMACS_COMMIT=\"\"$/NEOMACS_COMMIT=\"$commit\"/" \
 	-e 's/^KEYWORDS=""$/KEYWORDS="~amd64 ~arm64"/' "$work/$out"
 pycargoebuild -C -M -d "$distdir" -i "$work/$out" "$work/$src/crates/neomacs"

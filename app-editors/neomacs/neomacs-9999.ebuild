@@ -9,7 +9,7 @@ RUST_MIN_VER="1.96.0"
 NEOMACS_COMMIT=""
 CRATES=""
 
-inherit cargo desktop toolchain-funcs xdg
+inherit cargo desktop toolchain-funcs xdg-utils
 
 DESCRIPTION="GPU-powered Emacs fork rewriting Emacs internals in Rust"
 HOMEPAGE="https://github.com/eval-exec/neomacs"
@@ -33,48 +33,52 @@ LICENSE+="
 	Unicode-DFS-2016 ZLIB
 "
 
-if [[ ${PV} == 9999 ]]; then
-	SLOT="0.0"
-else
-	SLOT="$(ver_cut 1-2)"
-fi
+# Keep the series literal for readers that parse ebuilds without running Bash.
+SLOT="0.0"
 KEYWORDS=""
-IUSE="+jit +ssl +gui +terminal +tree-sitter +video"
-REQUIRED_USE="gui ssl tree-sitter"
+IUSE="gui +jit opengl +ssl +terminal +tree-sitter +video vulkan wayland X"
+REQUIRED_USE="
+	ssl tree-sitter
+	gui? ( || ( X wayland ) || ( opengl vulkan ) )
+"
 
 RESTRICT="test"
 
 DEPEND="
 	>=dev-db/sqlite-3.45.3:3
-	dev-libs/wayland
+	dev-libs/glib:2
 	media-libs/fontconfig
 	media-libs/freetype
-	media-libs/mesa
-	media-libs/vulkan-loader[X,wayland]
 	sys-apps/dbus
 	sys-libs/ncurses:=
 	virtual/zlib:=
-	x11-libs/libX11
-	x11-libs/libXcursor
-	x11-libs/libXfixes
-	x11-libs/libXi
-	x11-libs/libXrandr
-	x11-libs/libXrender
-	x11-libs/libxcb
-	x11-libs/libxkbcommon[X]
-	video? (
-		dev-libs/glib:2
+	gui? ( video? (
 		>=media-libs/gstreamer-1.20:1.0
 		>=media-libs/gst-plugins-base-1.20:1.0
+	) )
+"
+# The display backends use dlopen; TTY and batch mode need none of these.
+RDEPEND="${DEPEND}
+	gui? (
+		x11-libs/libxkbcommon[X?]
+		opengl? ( media-libs/libglvnd )
+		vulkan? ( media-libs/vulkan-loader[X?,wayland?] )
+		wayland? ( dev-libs/wayland )
+		X? (
+			x11-libs/libX11
+			x11-libs/libXfixes
+			x11-libs/libXi
+			x11-libs/libxcb
+		)
 	)
 "
-RDEPEND="${DEPEND}"
+IDEPEND="gui? ( dev-util/desktop-file-utils )"
 BDEPEND="
 	sys-apps/texinfo
 	virtual/pkgconfig
 "
 
-QA_FLAGS_IGNORED="usr/libexec/${PN}/${PN}"
+QA_FLAGS_IGNORED="usr/bin/neomacsclient usr/libexec/${PN}/${PN}"
 DOCS=( README.md )
 
 src_unpack() {
@@ -106,9 +110,9 @@ src_prepare() {
 		done
 	fi
 
-	# xtask checks for linked GStreamer even with --skip-build. Check the
-	# opposite contract for USE=-video without skipping the pdump stage.
-	if ! use video; then
+	# xtask checks GStreamer even with --skip-build. Check for its absence
+	# in terminal and video-free builds without skipping the pdump stage.
+	if ! use gui || ! use video; then
 		sed -i -e 's/if !has_gstreamer {/if has_gstreamer {/' \
 			-e 's/LinkedGstreamer/NoGstreamer/' crates/xtask/src/fresh_build/mod.rs || die
 	fi
@@ -119,7 +123,7 @@ src_configure() {
 		sqlite
 		$(usev jit)
 		$(usev terminal neo-term)
-		$(usev video)
+		$(use gui && usev video)
 	)
 	cargo_src_configure --no-default-features
 }
@@ -154,6 +158,23 @@ src_install() {
 	insinto "${libexec_dir}"
 	doins "${target_dir}/neomacs.pdump"
 
+	# Prefer the selected backend without erasing display variables for child apps.
+	local display_arg= gpu_backend=
+	if use gui; then
+		if ! use wayland; then
+			display_arg='[ -z "$DISPLAY" ] || set -- -d "$DISPLAY" "$@"'
+		elif ! use X; then
+			display_arg='[ -z "$WAYLAND_DISPLAY" ] || [ -n "$WAYLAND_SOCKET" ] || set -- -d "$WAYLAND_DISPLAY" "$@"'
+		fi
+		if ! use vulkan; then
+			gpu_backend='export WGPU_BACKEND="${WGPU_BACKEND:-gl}"'
+		elif ! use opengl; then
+			gpu_backend='export WGPU_BACKEND="${WGPU_BACKEND:-vulkan}"'
+		fi
+	else
+		display_arg='set -- -nw "$@"'
+	fi
+
 	# Load Gentoo site-lisp only when installed. Prepend -l before -L so the
 	# aggregate sees every directory and runs before the caller's arguments.
 	cat > "${T}/${PN}" <<-EOF || die
@@ -177,24 +198,41 @@ src_install() {
 			done
 			set -- -L "\$_site_lisp" "\$@"
 		fi
+		${gpu_backend}
+		${display_arg}
 		exec "${EPREFIX}${libexec_dir}/neomacs" "\$@"
 	EOF
-	dobin "${T}/${PN}"
+	dobin "${T}/${PN}" "${target_dir}/neomacsclient"
 
+	# Preserve byte-compilation order: a newer .el makes the loader warn on .elc.
 	insinto "${runtime_dir}"
+	insopts -m0644 -p
 	doins -r etc info lisp
 
-	domenu crates/neomacs-display-runtime/assets/neomacs.desktop
-	newicon -s scalable crates/neomacs-display-runtime/assets/window-icon.svg "${PN}.svg"
+	if use gui; then
+		domenu crates/neomacs-display-runtime/assets/neomacs.desktop
+		newicon -s scalable crates/neomacs-display-runtime/assets/window-icon.svg "${PN}.svg"
+	fi
 
 	einstalldocs
 	dodoc -r docs
 }
 
+neomacs_update_caches() {
+	if use gui; then
+		xdg_desktop_database_update
+		xdg_icon_cache_update
+	fi
+}
+
+pkg_postrm() {
+	neomacs_update_caches
+}
+
 pkg_postinst() {
-	xdg_pkg_postinst
+	neomacs_update_caches
 	elog "Neomacs is experimental and not a drop-in GNU Emacs substitute."
-	if use video; then
+	if use gui && use video; then
 		elog "Install GStreamer plugin packages as needed for media formats."
 	fi
 }

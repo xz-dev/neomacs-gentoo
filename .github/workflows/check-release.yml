@@ -38,6 +38,11 @@ jobs:
             exit 1
           fi
           template=app-editors/neomacs/neomacs-9999.ebuild
+          series=${version%.*}
+          if ! grep -Fxq "SLOT=\"$series\"" "$template"; then
+            echo "::error::The live template must declare SLOT=$series for $tag. See AGENTS.md."
+            exit 1
+          fi
           # Only the pin, Cargo inputs, crate licenses and keywords are generated.
           recipe() {
             sed -e '/^NEOMACS_COMMIT=/,/^inherit cargo /{ /^inherit cargo /!d; }' \
@@ -49,7 +54,9 @@ jobs:
               exit 1
             fi
           done
-          if ! grep -Fq "~app-editors/neomacs-$version:" app-editors/emacs/*.ebuild; then
-            echo "::error::No Emacs compatibility ebuild depends on Neomacs $version."
-            exit 1
-          fi
+          for pv in "$version" 9999; do
+            if ! grep -Fq "~app-editors/neomacs-$pv:${series}[gui=,jit=,ssl,terminal=,tree-sitter,video=]" app-editors/emacs/*.ebuild; then
+              echo "::error::Check the Emacs compatibility pin and USE dependencies for Neomacs $pv."
+              exit 1
+            fi
+          done

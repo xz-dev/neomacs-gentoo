@@ -12,19 +12,20 @@ case ${EAPI} in
 	*) die "Unsupported EAPI ${EAPI}" ;;
 esac
 
-IUSE="+gui +jit +ssl +terminal +tree-sitter +video"
-REQUIRED_USE="gui ssl tree-sitter"
+IUSE="gui +jit +ssl +terminal +tree-sitter +video"
+REQUIRED_USE="ssl tree-sitter"
 RDEPEND="
-	app-emacs/emacs-common
+	app-emacs/emacs-common[gui?]
 	app-eselect/eselect-emacs
 "
 IDEPEND="app-eselect/eselect-emacs"
 
 # @FUNCTION: neomacs-compat_src_install
 # @DESCRIPTION:
-# Register a versioned target. Only eselect owns /usr/bin/emacs.
+# Register versioned targets. Only eselect owns the unversioned links.
 neomacs-compat_src_install() {
 	dosym neomacs "/usr/bin/emacs-${SLOT}"
+	dosym neomacsclient "/usr/bin/emacsclient-emacs-${SLOT}"
 }
 
 # @FUNCTION: neomacs-compat_pkg_preinst
@@ -40,15 +41,16 @@ neomacs-compat_pkg_preinst() {
 # @DESCRIPTION:
 # Migrate the old Neomacs selection without overriding a GNU Emacs choice.
 neomacs-compat_pkg_postinst() {
-	if [[ ${_NEOMACS_PREVIOUS_TARGET} == emacs-31-neomacs ]]; then
+	# update ifunset skips companion links when the editor link is already valid.
+	if [[ ${_NEOMACS_PREVIOUS_TARGET} == emacs-31-neomacs ||
+		${_NEOMACS_PREVIOUS_TARGET} == "emacs-${SLOT}" ]]; then
 		eselect --root="${ROOT}" emacs set "emacs-${SLOT}"
 	else
 		eselect --root="${ROOT}" emacs update ifunset
 	fi
 	elog "To select Neomacs:      eselect emacs set emacs-${SLOT}"
 	elog "To revert to GNU Emacs: eselect emacs set emacs-31"
-	elog "Neomacs lacks imagemagick support and does not provide"
-	elog "emacsclient, etags, ctags or ebrowse."
+	elog "Neomacs lacks imagemagick support and does not provide etags, ctags or ebrowse."
 }
 
 # @FUNCTION: neomacs-compat_pkg_postrm
