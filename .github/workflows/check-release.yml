@@ -52,7 +52,9 @@ jobs:
             cmp "$template" "$release"
           done
           for pv in "$version" 9999; do
-            if ! grep -Fq "~app-editors/neomacs-$pv:${series}[gui=,jit=,ssl,terminal=,tree-sitter,video=]" app-editors/emacs/*.ebuild; then
+            slot=$series
+            if [[ $pv == 9999 ]]; then slot+=-vcs; fi
+            if ! grep -Fq "~app-editors/neomacs-$pv:${slot}[gui=,jit=,terminal=,video=]" app-editors/emacs/*.ebuild; then
               echo "::error::Check the Emacs compatibility pin and USE dependencies for Neomacs $pv."
               exit 1
             fi

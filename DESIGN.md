@@ -2,10 +2,10 @@
 
 ## 正式版与 live
 
-| 渠道 | `app-editors/emacs:0.0-neomacs` | `app-editors/neomacs:0.0` |
+| 渠道 | `app-editors/emacs` 版本及槽 | `app-editors/neomacs` 版本及槽 |
 |---|---|---|
-| 正式版（`~amd64`、`~arm64`） | `31.1-r1` | `0.0.23-r1`，固定 [v0.0.23](https://github.com/eval-exec/neomacs/releases/tag/v0.0.23) 对应的提交 |
-| live（显式 `**`） | `31.1.9999` | `9999`，跟踪上游默认分支 |
+| 正式版（`~amd64`、`~arm64`） | `31.1-r2:0.0-neomacs` | `0.0.23-r2:0.0`，固定 [v0.0.23](https://github.com/eval-exec/neomacs/releases/tag/v0.0.23) 对应的提交 |
+| live（显式 `**`） | `31.1.9999:0.0-vcs-neomacs` | `9999:0.0-vcs`，跟踪上游默认分支 |
 
 主包 PV 取官方 Release 标签去掉 `v` 的版本号，不再拼接日期。兼容包 PV 取构建
 产物实际报告的 `emacs-version`。live 用 `31.1.9999`，高于 `31.1`，但不满足
@@ -26,12 +26,11 @@
 `31.1` 能满足依赖，但 Portage 对 `:*` 仍可优先选其他槽中更高的修订版。
 屏蔽主树的 GNU Emacs 后，正式版和 live 均可与 `ebuild-mode-1.91` 一起解析。
 
-两个槽名都取自 Neomacs 的主、次版本。`0.0.x` 正式版与当前 live 共用一对槽，
-升级和切换渠道时只替换一份运行时。模板把系列写成字面量，生成器核对发行版的
-主、次版本。否则缺少元数据时，`eix` 静态解析会把 `$(ver_cut 1-2)` 当作槽名。
-`app-editors/neomacs **` 会放开所有仓库的 live 版本；`eix` 的 `[U]` 不检查兼容包的版本约束。
-将来切换到 `0.1` 系列时须同步迁移两个槽；
-当前 `/usr/bin/neomacs` 和运行时路径不支持跨系列并装。已装兼容包时以它为升级入口。
+参照 Gentoo GNU Emacs，正式版按系列分槽，live 在系列后加 `-vcs`。Neomacs 取主、次版本
+作为系列，兼容包再加 `-neomacs`，以免与 GNU Emacs 共槽。模板把系列写成字面量，
+生成器核对发行版的主、次版本。同一系列的补丁版本互相替换，不同系列和 live 可以并装。
+发布 `0.1` 时保留 `0.0` 的正式版及其兼容包，不迁移旧正式版的槽。若两个系列报告相同的
+`emacs-version`，用不同的兼容包修订号区分。`9999` 只跟踪一个上游分支。
 
 本仓库只手工维护 `neomacs-9999.ebuild`。正式版是它的逐字节副本，CI 用 `cmp` 检查。
 正式版按 `v${PV}` 获取源码，由 Manifest 校验。只有正式版在继承 `cargo` 前声明
@@ -45,26 +44,34 @@
 
 ## 包的职责
 
-- `app-editors/neomacs:0.0` 负责源码、离线 Cargo 依赖、编译、pdump、运行时、
-  桌面文件及 `/usr/bin/{neomacs,neomacsclient}`。它不依赖 `app-emacs/emacs-common`：后者的
-  `PDEPEND=">=app-editors/emacs-26.1:*"` 会让单装 Neomacs 也拉入 Emacs。
-  wrapper 在 site-lisp 目录存在时才加 `-L`，在 `site-gentoo.el` 存在且用户
-  未禁用时才加 `-l site-gentoo`。
+- 主包按槽安装 `neomacs-<槽>`、`neomacsclient-<槽>`、桌面入口和图标。
+  `alternatives.eclass` 在默认命令缺失或失效时补链接。已有有效默认值时不切换。
+  单装主包不依赖 `app-emacs/emacs-common`，因为后者有 `PDEPEND=">=app-editors/emacs-26.1:*"`。
 - 兼容包依赖 `emacs-common` 和 `eselect-emacs`，正式版依赖
-  `~app-editors/neomacs-0.0.23:0.0`，live 依赖 `~app-editors/neomacs-9999:0.0`。
-  `~` 允许两个包独立升修订号。兼容包 `31.1-r1` 还要求主包至少为 `0.0.23-r1`，
-  因为旧包没有安装客户端。更新到下一个正式版时移除此下限。
-  `gui`、`jit`、`terminal`、`video` 用 `=` 同步，两包均要求 `ssl tree-sitter`。
-  兼容包只在启用 `gui` 时要求 `emacs-common[gui]`，不限制其他 Emacs 的桌面集成。
-- 兼容包只安装两个相对链接：`emacs-${SLOT} -> neomacs` 和
-  `emacsclient-emacs-${SLOT} -> neomacsclient`。Gentoo 的 `eselect emacs` 用完整的
-  编辑器目标名作为客户端后缀。已选 Neomacs 时要重新 `set`，因为 `update ifunset`
-  遇到有效的编辑器链接会直接返回，不会补齐客户端。已有 GNU Emacs 选择保持不变。
-- `profiles/updates/4Q-2026` 迁移本仓库安装的两个包。原 `31.1_p…` 比新的 `0.0.23`
-  和 `31.1` 都高，第一次迁移会显示降级，不能只用 `emerge --update`。
-- Portage 按已装包的来源仓库应用槽迁移。只同步 `neomacs-9999.ebuild` 不会迁移
-  `:0::gentoo-zh`。下游切换到 `:0.0` 时须在自己的 `profiles/updates/` 中加入
-  `slotmove app-editors/neomacs 0 0.0`，并核对已装包和 `world` 中指定的槽。
+  `~app-editors/neomacs-0.0.23:0.0`，live 依赖 `~app-editors/neomacs-9999:0.0-vcs`。
+  兼容包 `31.1-r2` 还要求主包至少为 `0.0.23-r2`，旧修订没有按槽命名的入口。
+  `gui`、`jit`、`terminal`、`video` 用 `=` 同步。兼容包仅在启用 `gui` 时要求 `emacs-common[gui]`。
+- 上游无条件编译 rustls 和 tree-sitter，主包不提供对应 USE 开关。兼容包保留
+  `+ssl +tree-sitter` 并要求启用，供 Portage 匹配 Emacs 能力依赖。例如
+  `scala-ts-mode` 要求 `>=app-editors/emacs-29[tree-sitter]`，删除声明会使匹配失败。
+- `emacs-0.0-neomacs` 和 `emacsclient-emacs-0.0-neomacs` 分别链接到 `neomacs-0.0`
+  和 `neomacsclient-0.0`，不经过独立命令的默认链接。`eselect emacs` 用完整的编辑器
+  目标名作为客户端后缀。升级已选目标时重新 `set`，不覆盖 GNU 或另一槽的有效选择。
+- `profiles/updates/4Q-2026` 只把原共槽的 live 版本移到 `-vcs` 槽。带版本条件的
+  `slotmove` 迁移已装槽，不改写 `world` 中的旧槽约束；原 live 用户应显式重装对应的
+  live 包并检查 `world`。Portage 按来源仓库应用迁移，`gentoo-zh` 须单独处理。
+
+## 系统插件的加载顺序
+
+[v0.0.23 的加载器](https://github.com/eval-exec/neomacs/blob/v0.0.23/crates/neovm-eval/src/emacs_core/lisp/load/mod.rs#L6429-L6505)
+会查找 `/usr/share/emacs/site-lisp` 和运行时根目录的 `site-lisp`，并支持 `EMACSLOADPATH`。
+`subdirs.el` 负责展开插件目录。Gentoo 把 `site-start.el` 放在 `/etc/emacs`，所以兼容包
+在 `/usr/share/neomacs/<槽>/site-lisp/` 下给它建相对链接。它加载 `site-gentoo.el`，
+[执行时间早于 `early-init.el`](https://github.com/eval-exec/neomacs/blob/v0.0.23/lisp/startup.el#L1557-L1574)。
+
+旧启动器的 `-l site-gentoo` 在用户初始化之后才执行，导致直接调用插件函数时尚未注册
+autoload，尽管手动 `require` 已能找到插件。手动加 `-L` 还会把 `-Q` 排除的目录加回来。
+现在由上游处理参数：`--no-site-file` 保留目录，`--no-site-lisp` 和 `-Q` 跳过系统目录。
 
 ## 对照上游发行包
 
@@ -72,10 +79,11 @@
   [DEB](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/package-deb.sh#L117-L131)、
   [RPM](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/package-rpm.sh#L125-L140) 和
   [macOS](https://github.com/eval-exec/neomacs/blob/v0.0.23/scripts/package-macos-app.sh#L263-L282)
-  都提供客户端并用 `cp -a` 保留 Lisp 时间戳。Gentoo 用 `dobin` 安装客户端，
+  都提供客户端并用 `cp -a` 保留 Lisp 时间戳。Gentoo 用 `newbin` 安装带槽名的客户端，
   `insopts -m0644 -p` 让 `doins` 保留时间戳和统一权限。否则复制顺序会让 `.el`
   看起来比 `.elc` 新，哪怕只差一毫秒，加载器也会警告。
-- Gentoo 的启动器负责 site-lisp，真实程序与 pdump 在 `/usr/libexec/neomacs/` 配对。
+- 真实程序与 pdump 在 `/usr/libexec/neomacs/<槽>/` 配对。启动器固定 `NEOMACS_RUNTIME_ROOT`
+  为 `/usr/share/neomacs/<槽>/`，避免从另一个槽启动时继承错误的 Lisp 目录。
   上游顶层 [leim](https://github.com/eval-exec/neomacs/blob/v0.0.23/leim/README) 是生成输入；
   运行时需要的是已安装的 `lisp/leim`。不把构建工具和输入字典放进用户的 `PATH`。
 

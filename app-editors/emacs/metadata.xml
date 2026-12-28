@@ -12,9 +12,9 @@
 	<use>
 		<flag name="gui">Use a Neomacs installation with graphical support</flag>
 		<flag name="jit">Enable just-in-time compilation support</flag>
-		<flag name="ssl">Enable rustls-based TLS support (always built)</flag>
+		<flag name="ssl">Report built-in TLS support to packages that require Emacs with SSL</flag>
 		<flag name="terminal">Enable the embedded terminal emulator feature</flag>
-		<flag name="tree-sitter">Support the <pkg>dev-libs/tree-sitter</pkg> parsing library (always built)</flag>
+		<flag name="tree-sitter">Report built-in tree-sitter support to Emacs packages</flag>
 		<flag name="video">Enable GStreamer-backed inline video when gui is enabled</flag>
 	</use>
 </pkgmetadata>

@@ -21,7 +21,7 @@ Run `neomacs` directly, or use `neomacsclient` to connect to a running
 server. This does not change `/usr/bin/emacs` or `/usr/bin/emacsclient`.
 
 ```sh
-emerge --ask app-editors/neomacs::neomacs-gentoo
+emerge --ask app-editors/neomacs:0.0::neomacs-gentoo
 ```
 
 ### Install with Emacs compatibility
@@ -30,7 +30,7 @@ This installs Neomacs, satisfies Emacs package dependencies and registers
 Neomacs with `eselect emacs`.
 
 ```sh
-emerge -avt app-editors/emacs::neomacs-gentoo
+emerge -avt app-editors/emacs:0.0-neomacs::neomacs-gentoo
 ```
 
 The compatibility package preserves an existing selection. To switch:
@@ -41,6 +41,38 @@ eselect emacs set emacs-0.0-neomacs
 ```
 
 To revert, run `eselect emacs set emacs-31` if GNU Emacs 31 is installed.
+
+## Parallel installations
+
+Each release series has its own slot. Live builds use a separate `-vcs`
+slot. To install live alongside the release, first add these exact entries
+to `package.accept_keywords` (omit the second for standalone use):
+
+```text
+=app-editors/neomacs-9999::neomacs-gentoo **
+=app-editors/emacs-31.1.9999::neomacs-gentoo **
+```
+
+```sh
+emerge -avt app-editors/emacs:0.0-vcs-neomacs::neomacs-gentoo
+eselect emacs set emacs-0.0-vcs-neomacs
+```
+
+`eselect emacs` switches `emacs` and `emacsclient` together. It leaves
+`neomacs` and `neomacsclient` alone. To run a specific slot directly, use
+`neomacs-0.0` or `neomacs-0.0-vcs` and the corresponding `neomacsclient-…`.
+Installing another slot preserves a working default.
+
+If you used live before the split, explicitly rebuild **both** packages.
+Portage can move the installed slot without installing the new paths:
+
+```sh
+emerge -av1 app-editors/neomacs:0.0-vcs::neomacs-gentoo \
+  app-editors/emacs:0.0-vcs-neomacs::neomacs-gentoo
+```
+
+Check `world` and any slot-specific `package.use` entries. The old `:0.0`
+and `:0.0-neomacs` slots now refer to releases only.
 
 ## Terminal and graphical use
 
@@ -76,12 +108,14 @@ Both release packages use testing keywords. Live builds require explicit opt-in.
 
 ## What gets installed
 
-- `app-editors/neomacs` installs `neomacs`, `neomacsclient`,
-  `/usr/libexec/neomacs/{neomacs,neomacs.pdump}` and
-  `/usr/share/neomacs/{etc,info,lisp}`. The launcher sets `NEOMACS_RUNTIME_ROOT`
-  and loads Gentoo site-lisp when present.
-- `app-editors/emacs` adds versioned links to both commands. `eselect emacs`
-  switches `emacs` and `emacsclient` together. `emacs-common` supplies site-lisp.
+- `app-editors/neomacs` installs the launcher, client, desktop assets and
+  private files under `/usr/libexec/neomacs/<slot>/` and
+  `/usr/share/neomacs/<slot>/`. TLS and tree-sitter are built in.
+- `app-editors/emacs` adds links to that slot and to Gentoo's `site-start.el`.
+  Neomacs registers system packages before `init.el`. `--no-site-file`
+  skips registration but keeps the package directories. `-Q` also skips
+  those directories. Only the compatibility package advertises `ssl` and
+  `tree-sitter` to packages with Emacs USE dependencies.
 
 ## Known gaps
 

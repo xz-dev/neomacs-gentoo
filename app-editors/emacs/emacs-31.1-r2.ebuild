@@ -14,8 +14,8 @@ SLOT="0.0-neomacs"
 KEYWORDS="~amd64 ~arm64"
 
 # PV is the Emacs version reported by this Neomacs release.
-# The first revision providing neomacsclient is -r1.
+# The per-slot launchers and runtime directories require -r2.
 RDEPEND="
-	~app-editors/neomacs-0.0.23:0.0[gui=,jit=,ssl,terminal=,tree-sitter,video=]
-	>=app-editors/neomacs-0.0.23-r1:0.0
+	~app-editors/neomacs-0.0.23:0.0[gui=,jit=,terminal=,video=]
+	>=app-editors/neomacs-0.0.23-r2:0.0
 "

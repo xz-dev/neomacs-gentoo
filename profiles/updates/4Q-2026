@@ -1,2 +1,4 @@
 slotmove app-editors/neomacs 0 0.0
 slotmove app-editors/emacs 31-neomacs 0.0-neomacs
+slotmove ~app-editors/neomacs-9999 0.0 0.0-vcs
+slotmove ~app-editors/emacs-31.1.9999 0.0-neomacs 0.0-vcs-neomacs

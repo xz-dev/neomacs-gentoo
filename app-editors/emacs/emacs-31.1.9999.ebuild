@@ -10,8 +10,8 @@ HOMEPAGE="https://github.com/eval-exec/neomacs"
 S="${WORKDIR}"
 
 LICENSE="GPL-2"
-SLOT="0.0-neomacs"
+SLOT="0.0-vcs-neomacs"
 PROPERTIES="live"
 
 # The Emacs version bounds elisp dependencies. Only the runtime tracks HEAD.
-RDEPEND="~app-editors/neomacs-9999:0.0[gui=,jit=,ssl,terminal=,tree-sitter,video=]"
+RDEPEND="~app-editors/neomacs-9999:0.0-vcs[gui=,jit=,terminal=,video=]"

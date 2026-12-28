@@ -7,14 +7,14 @@ file is only the *how*.
 
 ## Package ownership and versioning
 
-- `app-editors/neomacs` owns the build, pdump, runtime, desktop files,
-  `/usr/bin/neomacs` and `/usr/bin/neomacsclient`. Neither command requires
-  Emacs or `emacs-common`.
+- `app-editors/neomacs` owns the build, pdump, runtime, desktop files and
+  `neomacs-<slot>` / `neomacsclient-<slot>`. Use `alternatives.eclass` for
+  the unversioned standalone commands. Neither requires `emacs-common`.
 - `app-editors/emacs` pins one matching runtime. Keep `emacs-common`,
   `eselect-emacs` and the shared hooks in `eclass/neomacs-compat.eclass`.
-  Install only the relative symlinks `emacs-${SLOT} -> neomacs` and
-  `emacsclient-emacs-${SLOT} -> neomacsclient` in `/usr/bin`. Only eselect
-  may create the unversioned `emacs` and `emacsclient` links.
+  Link `emacs-${SLOT}` and `emacsclient-emacs-${SLOT}` directly to the two
+  commands for that runtime slot. Only eselect may create the unversioned
+  `emacs` and `emacsclient` links.
 
 Use the **Neomacs release** for the runtime PV and the **measured Emacs
 version** for the compatibility PV. The two numbers change independently.
@@ -22,7 +22,7 @@ version** for the compatibility PV. The two numbers change independently.
 | Channel | Runtime PV | Compatibility PV | Runtime dependency example |
 | --- | --- | --- | --- |
 | Release | Tag without `v` | `emacs-version` | `~app-editors/neomacs-0.0.23:0.0` |
-| Live | `9999` | `<emacs-version>.9999` | `~app-editors/neomacs-9999:0.0` |
+| Live | `9999` | `<emacs-version>.9999` | `~app-editors/neomacs-9999:0.0-vcs` |
 
 `31.1` is a measurement, not a permanent prefix. Test the built image for
 **each** channel. Never copy the runtime PV to the compatibility package:
@@ -44,9 +44,10 @@ eselect changes version comparisons.
   may require local `files/`, an overlay eclass or the release generator.
 - Keep `insopts -m0644 -p` before installing Lisp. Copy order must not make
   sources appear newer than the bytecode.
-- Wrapper `set --` is prepend-only. argv must end as `-L<subdirs> -l
-  site-gentoo <user-args>`: `-l` after every `-L`, before caller args.
-- Require `ssl tree-sitter` on both packages. Match `gui`, `jit`, `terminal`
+- Let Neomacs process site-lisp and `-Q`. Only the compatibility package
+  links the runtime's `site-lisp/site-start.el` to `/etc/emacs/site-start.el`.
+  Do not inject `-L` or `-l site-gentoo` into the launcher.
+- Require `ssl tree-sitter` only on the compatibility package. Match `gui`, `jit`, `terminal`
   and `video` with `=` USE dependencies on the runtime. Never declare
   `imagemagick` while upstream lacks support.
 - Let the profile set `gui`. Gate GStreamer, the Cargo feature, the xtask
@@ -61,7 +62,7 @@ eselect changes version comparisons.
 2. From the overlay root, run the following with a writable `DISTDIR`:
 
    ```sh
-   scripts/generate-release.sh 0.0.23-r1
+   scripts/generate-release.sh 0.0.23-r2
    pkgdev manifest app-editors/neomacs
    ```
 
@@ -79,29 +80,27 @@ eselect changes version comparisons.
    For recipe-only edits with unchanged inputs, copy `9999` over the current
    release and verify with `cmp`. Never hand-edit the release copy.
 3. Build and install the runtime in isolation. Run the new launcher, not the
-   host's `emacs`: `neomacs --no-site-file -batch -q --eval '(princ emacs-version)'`.
+   host's `emacs`: `neomacs-<slot> --no-site-file -batch -q --eval '(princ emacs-version)'`.
 4. Update the compatibility `RDEPEND` to the new runtime PV and slot. `~`
    permits runtime revisions. If the measured Emacs version stays the same,
    bump the compatibility revision when the pin changes. For example, moving
-   from Neomacs `0.0.23-r1` to `0.0.24` with Emacs `31.1` changes
-   `emacs-31.1-r1` to `emacs-31.1-r2`. For a new Emacs version, start
-   without `-rN`. Drop the `0.0.23-r1` minimum when repinning to a newer
-   release that ships `neomacsclient`.
+   from Neomacs `0.0.23-r2` to `0.0.24` with Emacs `31.1` changes
+   `emacs-31.1-r2` to `emacs-31.1-r3`. For a new Emacs version, start
+   without `-rN`. Drop the `0.0.23-r2` minimum when repinning to a newer
+   release with slot-specific paths.
 5. Match both release ebuilds to upstream's Linux Docker platforms:
    `~amd64 ~arm64`. Leave both live ebuilds unkeyworded. Use exact `**`
    opt-ins only. Update the channel examples in `DESIGN.md`.
 
 ## Change the Neomacs series
 
-- Use Neomacs `major.minor` for the runtime slot and `<series>-neomacs`
-  for the compatibility slot. Write the series literally in the live template
-  for `eix` without a metadata cache. The generator checks the release series.
-  Both channels share the same slots and eselect target, e.g. `:0.0`,
-  `:0.0-neomacs` and `emacs-0.0-neomacs`.
-- For a series change such as `0.0` to `0.1`, update both channels' slots,
-  runtime pins and eselect migration hook together. Add both `slotmove`
-  entries under `profiles/updates/`. Shared runtime paths rule out parallel
-  installs. `gentoo-zh` must supply its own runtime `slotmove` for its users.
+- Keep `SLOT="major.minor"` literal in the template. Append `-vcs` for
+  live builds and `-neomacs` to each runtime slot for the compatibility
+  package. Check both runtime pins and their `eselect emacs` targets.
+- Keep earlier release series installable. Do not `slotmove` an old release
+  to a new series. If the tracked live branch changes series, migrate only
+  that live pair. Check the installed slots and any explicit world pins.
+  `gentoo-zh` must supply its own runtime migration.
 
 ## Sync to gentoo-zh
 
@@ -109,7 +108,7 @@ eselect changes version comparisons.
   Verify both with `cmp`. Fix differences here and regenerate, never patch
   the downstream copies. Do not copy `app-editors/emacs` or its eclass.
 - Run `pkgdev manifest` downstream. Preserve downstream maintainers and
-  document local USE flags such as `tree-sitter` in its `metadata.xml`.
+  keep `metadata.xml` in sync with the runtime USE flags.
   Check the downstream `slotmove` separately.
 - Track `eval-exec/neomacs` releases in `.github/workflows/overlay.toml`
   with `use_latest_release = true`, `prefix = "v"` and
@@ -136,9 +135,9 @@ eselect changes version comparisons.
 - With `gui`, test X11, Wayland and both against EGL, Vulkan and both,
   with and without `video`. Verify the installed dependencies, desktop files,
   launcher and ELF linkage. Report rendering separately from installation.
-- Upgrade and switch channels through the compatibility atom when installed.
-  Test release → live → release. For slot changes, start from a copy of the
-  old installation. Verify both installed slots and the `world` entry.
+- Install both pairs together. Test release → live → release with
+  `eselect emacs` and verify removal of the selected slot. For slot changes,
+  start from a copy of the old installation. Check installed slots and `world`.
   Check the automatic selection **before** calling `eselect emacs set`:
   migrate a selected Neomacs target and preserve a valid GNU selection.
 - `ebuild <neomacs-ebuild> clean unpack` → check the snapshot, crates and
@@ -148,14 +147,13 @@ eselect changes version comparisons.
 - In the isolated root, verify that standalone Neomacs runs without site-lisp
   and that `neomacsclient --version` works. Neither generic command may
   change. Upgrade a selected Neomacs pair and verify `emacs` and `emacsclient`
-  resolve to `neomacs` and `neomacsclient` before running eselect manually.
+  resolve to the selected slot's launcher and client before running eselect manually.
   Test a named daemon with `emacsclient -s NAME -e '(emacs-version)'`.
   Check that no installed `.el` is newer than its matching `.elc`.
-- Run `eselect emacs set emacs-<series>-neomacs` inside the test root.
-  Test `/usr/bin/emacs` four ways: normal startup loads `site-gentoo` and
-  activates `ebuild-mode`, `--no-site-file` keeps site directories and permits
-  byte-compilation, `--no-site-lisp` excludes them, and the version probe
-  matches the standalone result for that channel.
+- Select each `emacs-<runtime-slot>-neomacs` target inside the test root.
+  Run `scripts/check-installed.sh` with `ebuild-mode` installed to test
+  interactive init and site isolation. Verify `--no-site-file` byte-compilation
+  and compare the version probe to the corresponding standalone command.
 
 ## Done when
 
