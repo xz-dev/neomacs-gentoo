@@ -5,7 +5,7 @@ EAPI=8
 
 RUST_MIN_VER="1.96.0"
 
-# Release copies fill these from the upstream tag and Cargo.lock before inherit.
+# Release generation pins the commit and adds GIT_CRATES before inherit.
 NEOMACS_COMMIT=""
 CRATES=""
 
@@ -17,9 +17,10 @@ if [[ ${PV} == 9999 ]]; then
 	inherit git-r3
 	EGIT_REPO_URI="https://github.com/eval-exec/neomacs.git"
 else
-	[[ -n ${NEOMACS_COMMIT} && -n ${CRATES} ]] || die "Missing release commit or crates"
+	[[ -n ${NEOMACS_COMMIT} ]] || die "Missing release commit"
 	SRC_URI="
 		https://github.com/eval-exec/neomacs/archive/${NEOMACS_COMMIT}.tar.gz -> ${P}.gh.tar.gz
+		https://github.com/gentoo-zh/gentoo-deps/releases/download/${P}/${P}-crates.tar.xz
 		${CARGO_CRATE_URIS}
 	"
 	S="${WORKDIR}/${PN}-${NEOMACS_COMMIT}"

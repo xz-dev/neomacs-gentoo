@@ -35,6 +35,6 @@ out=neomacs-$1.ebuild
 cp "$template" "$work/$out"
 sed -i -e "s/^NEOMACS_COMMIT=\"\"$/NEOMACS_COMMIT=\"$commit\"/" \
 	-e 's/^KEYWORDS=""$/KEYWORDS="~amd64 ~arm64"/' "$work/$out"
-pycargoebuild -C -M -d "$distdir" -i "$work/$out" "$work/$src/crates/neomacs"
+pycargoebuild -u -M -d "$distdir" -i "$work/$out" "$work/$src/crates/neomacs"
 bash -n "$work/$out"
 mv "$work/$out" "$pkg/$out"
