@@ -4,7 +4,7 @@
 
 | 渠道 | `app-editors/emacs` 版本及槽 | `app-editors/neomacs` 版本及槽 |
 |---|---|---|
-| 正式版（`~amd64`、`~arm64`） | `31.1-r2:0.0-neomacs` | `0.0.23-r2:0.0`，固定 [v0.0.23](https://github.com/eval-exec/neomacs/releases/tag/v0.0.23) 对应的提交 |
+| 正式版（`~amd64`、`~arm64`） | `31.1-r3:0.0-neomacs` | `0.0.24:0.0`，固定 [v0.0.24](https://github.com/eval-exec/neomacs/releases/tag/v0.0.24) 对应的提交 |
 | live（显式 `**`） | `31.1.9999:0.0-vcs-neomacs` | `9999:0.0-vcs`，跟踪上游默认分支 |
 
 主包 PV 取官方 Release 标签去掉 `v` 的版本号，不再拼接日期。兼容包 PV 取构建
@@ -48,8 +48,7 @@
   `alternatives.eclass` 在默认命令缺失或失效时补链接。已有有效默认值时不切换。
   单装主包不依赖 `app-emacs/emacs-common`，因为后者有 `PDEPEND=">=app-editors/emacs-26.1:*"`。
 - 兼容包依赖 `emacs-common` 和 `eselect-emacs`，正式版依赖
-  `~app-editors/neomacs-0.0.23:0.0`，live 依赖 `~app-editors/neomacs-9999:0.0-vcs`。
-  兼容包 `31.1-r2` 还要求主包至少为 `0.0.23-r2`，旧修订没有按槽命名的入口。
+  `~app-editors/neomacs-0.0.24:0.0`，live 依赖 `~app-editors/neomacs-9999:0.0-vcs`。
   `gui`、`jit`、`terminal`、`video` 用 `=` 同步。兼容包仅在启用 `gui` 时要求 `emacs-common[gui]`。
 - 上游无条件编译 rustls 和 tree-sitter，主包不提供对应 USE 开关。兼容包保留
   `+ssl +tree-sitter` 并要求启用，供 Portage 匹配 Emacs 能力依赖。例如
